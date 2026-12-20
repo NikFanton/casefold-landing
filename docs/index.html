@@ -33,34 +33,65 @@
     </div>
   </header>
   <main id="content">
-    <section class="hero wrap" id="join" aria-labelledby="hero-title">
+    <section class="hero wrap" aria-labelledby="hero-title">
       <div class="hero-copy">
         <h1 id="hero-title" data-hero-b="One place for the papers life gives you.">All your paperwork.<br><em>Right at hand.</em></h1>
         <p class="hero-intro">Quickly scan paperwork or import a PDF. Casefold reads and sorts it on your iPhone, with optional sync through your private iCloud.</p>
+      </div>
+      <figure class="demo">
+        <div class="demo-stage">
+          <video data-autoplay controls muted playsinline preload="auto" width="500" height="1034" poster="/assets/img/scan-poster.webp" aria-label="Prototype demo of scanning a referral and adding it to a case">
+            <source src="/assets/video/scan-to-case.mp4" type="video/mp4">
+            <a href="/assets/video/scan-to-case.mp4">Open the prototype video</a>
+          </video>
+        </div>
+      </figure>
+      <div class="hero-actions" id="join">
         <div class="signup">
-              <form method="post" data-waitlist novalidate>
-                <label class="sr" for="hero-email">Email address</label>
-                <div class="input">
-                  <input id="hero-email" type="email" name="email" placeholder="Your email address" required maxlength="254" autocomplete="email" inputmode="email">
-                  <button class="button" disabled>Join the waitlist</button>
-                </div>
-                <label class="check"><input name="beta" type="checkbox" value="true"> I'd like to test early builds</label>
-                <div class="trap" aria-hidden="true"><label>Leave this blank<input name="website" tabindex="-1" autocomplete="off"></label></div>
-                <input type="hidden" name="page">
-                <input type="hidden" name="path">
-                <input type="hidden" name="utm_source">
-                <input type="hidden" name="utm_medium">
-                <input type="hidden" name="utm_campaign">
-                <input type="hidden" name="utm_content">
-                <input type="hidden" name="utm_term">
-                <input type="hidden" name="ttclid">
-                <input type="hidden" name="referrer">
-                <p class="form-notice" role="status" aria-live="polite"></p>
-                <small>One launch email. <a href="/privacy/">Privacy policy</a></small>
-              </form>
-              <p class="success" data-success hidden tabindex="-1" role="status"></p>
+          <form method="post" data-waitlist novalidate>
+            <label class="sr" for="hero-email">Email address</label>
+            <div class="input">
+              <input id="hero-email" type="email" name="email" placeholder="Your email address" required maxlength="254" autocomplete="email" inputmode="email">
+              <button class="button" disabled>Join the waitlist</button>
             </div>
+            <label class="check"><input name="beta" type="checkbox" value="true"> I'd like to test early builds</label>
+            <div class="trap" aria-hidden="true"><label>Leave this blank<input name="website" tabindex="-1" autocomplete="off"></label></div>
+            <input type="hidden" name="page">
+            <input type="hidden" name="path">
+            <input type="hidden" name="utm_source">
+            <input type="hidden" name="utm_medium">
+            <input type="hidden" name="utm_campaign">
+            <input type="hidden" name="utm_content">
+            <input type="hidden" name="utm_term">
+            <input type="hidden" name="ttclid">
+            <input type="hidden" name="referrer">
+            <p class="form-notice" role="status" aria-live="polite"></p>
+            <small>One launch email. <a href="/privacy/">Privacy policy</a></small>
+          </form>
+          <p class="success" data-success hidden tabindex="-1" role="status"></p>
+        </div>
         <a class="text-link hero-link" href="#how-it-works">See how it works <span aria-hidden="true">↓</span></a>
+      </div>
+    </section>
+
+    <section class="workflow wrap" id="how-it-works" aria-labelledby="workflow-title">
+      <div class="workflow-copy">
+        <p class="kicker"><span></span> HOW IT WORKS</p>
+        <h2 id="workflow-title">From paper to case.</h2>
+        <ol class="steps">
+          <li>
+            <span class="step-number" aria-hidden="true">01</span>
+            <div><h3>Scan or import</h3><p>Use your camera, choose a photo, or bring in a PDF from Files.</p></div>
+          </li>
+          <li>
+            <span class="step-number" aria-hidden="true">02</span>
+            <div><h3>Let Casefold read it</h3><p>Text is read on your iPhone. Recognized document types are grouped automatically, like lab results in Health and receipts in Money.</p></div>
+          </li>
+          <li>
+            <span class="step-number" aria-hidden="true">03</span>
+            <div><h3>Keep related papers in a case</h3><p>Add a document to the right case, or scan from inside a case to save it there directly.</p></div>
+          </li>
+        </ol>
       </div>
       <div class="hero-art" data-case-demo>
         <div class="art-grid" aria-hidden="true"></div>
@@ -86,36 +117,6 @@
         </div>
         <div class="art-confirm" aria-hidden="true"><span class="art-check">✓</span><span><b>Lab results</b><small>In Knee care</small></span></div>
       </div>
-    </section>
-
-    <section class="workflow wrap" id="how-it-works" aria-labelledby="workflow-title">
-      <div class="workflow-copy">
-        <p class="kicker"><span></span> HOW IT WORKS</p>
-        <h2 id="workflow-title">From paper to case.</h2>
-        <ol class="steps">
-          <li>
-            <span class="step-number" aria-hidden="true">01</span>
-            <div><h3>Scan or import</h3><p>Use your camera, choose a photo, or bring in a PDF from Files.</p></div>
-          </li>
-          <li>
-            <span class="step-number" aria-hidden="true">02</span>
-            <div><h3>Let Casefold read it</h3><p>Text is read on your iPhone. Recognized document types are grouped automatically, like lab results in Health and receipts in Money.</p></div>
-          </li>
-          <li>
-            <span class="step-number" aria-hidden="true">03</span>
-            <div><h3>Keep related papers in a case</h3><p>Add a document to the right case, or scan from inside a case to save it there directly.</p></div>
-          </li>
-        </ol>
-      </div>
-      <figure class="demo">
-        <div class="demo-stage">
-          <video data-autoplay controls muted playsinline preload="none" width="500" height="1034" poster="/assets/img/scan-poster.webp" aria-label="Prototype demo of scanning a referral and adding it to a case" aria-describedby="demo-caption">
-            <source src="/assets/video/scan-to-case.mp4" type="video/mp4">
-            <a href="/assets/video/scan-to-case.mp4">Open the prototype video</a>
-          </video>
-        </div>
-        <figcaption id="demo-caption">Prototype preview · Scan a referral and file it in the Knee case.</figcaption>
-      </figure>
     </section>
 
     <section class="library" id="library" aria-labelledby="library-title">

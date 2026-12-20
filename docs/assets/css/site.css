@@ -89,14 +89,17 @@ h2 { font-size: clamp(2.6rem, 5vw, 4.35rem); }
 .hero {
   min-height: min(660px, 85svh);
   display: grid;
-  grid-template-columns: 1fr 1.12fr;
-  align-items: center;
-  gap: clamp(30px, 4.6vw, 72px);
-  padding-block: clamp(48px, 6.8vw, 96px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  grid-template-areas: "intro preview" "signup preview";
+  align-content: center;
+  gap: 26px clamp(30px, 4.6vw, 72px);
+  padding-block: clamp(40px, 5.5vw, 76px);
 }
+.hero-copy { grid-area: intro; align-self: end; }
+.hero-actions { grid-area: signup; align-self: start; scroll-margin-top: 24px; }
 .hero h1 { text-wrap: initial; }
 .hero-intro { margin-top: 24px; max-width: 42ch; color: var(--muted); font-size: clamp(1.06rem, 1.4vw, 1.22rem); }
-.hero .signup { margin-top: 28px; max-width: 470px; }
+.hero .signup { max-width: 470px; }
 .hero-link { margin-top: 25px; }
 .signup .input { display: flex; gap: 8px; }
 .input input {
@@ -316,18 +319,17 @@ h2 { font-size: clamp(2.6rem, 5vw, 4.35rem); }
 .step-number { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: #e5e9fb; color: var(--blue-dark); font-size: .72rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .steps h3 { font-size: 1.16rem; line-height: 1.24; letter-spacing: -.023em; }
 .steps p { max-width: 42ch; margin-top: 5px; color: var(--muted); font-size: .96rem; }
-.demo { margin: 0; }
+.demo { grid-area: preview; align-self: center; margin: 0; }
 .demo-stage {
   display: grid;
   place-items: center;
-  min-height: 470px;
+  min-height: 510px;
   padding: 22px;
   border: 1px solid #d8def3;
   border-radius: clamp(22px, 3vw, 36px);
   background: linear-gradient(144deg, #edf0ff 0 55%, #e1e7fe 55%);
 }
-.demo video { width: min(100%, 224px); height: auto; max-height: 465px; aspect-ratio: 500/1034; border-radius: 21px; background: #dbe2fa; box-shadow: 0 16px 36px #25295635; }
-.demo figcaption { margin: 11px 3px 0; color: var(--muted); font-size: .8rem; text-align: center; }
+.demo video { width: min(100%, 224px); height: auto; aspect-ratio: 500/1034; border-radius: 21px; background: #dbe2fa; box-shadow: 0 16px 36px #25295635; }
 
 .library { overflow: hidden; background: #222b62; color: #fffefa; }
 .library-inner { display: grid; grid-template-columns: .82fr 1.18fr; align-items: center; gap: clamp(34px, 6vw, 92px); min-height: 610px; }
@@ -402,15 +404,14 @@ h2 { font-size: clamp(2.6rem, 5vw, 4.35rem); }
   .site-header nav { display: none; }
   .header-inner .brand img { width: 120px; }
   .hero, .workflow, .library-inner, .closing-panel { grid-template-columns: minmax(0, 1fr); }
-  .hero { min-height: 0; padding-block: 40px 44px; gap: 28px; }
+  .hero { grid-template-areas: "intro" "preview" "signup"; min-height: 0; padding-block: 30px 44px; gap: 22px; }
   .hero h1 { font-size: clamp(2.95rem, 9.5vw, 4.7rem); }
   .hero-art { width: 100%; max-width: 560px; aspect-ratio: 1.2; justify-self: center; }
-  .hero .signup { margin-top: 21px; }
   .hero-intro { margin-top: 16px; }
   .hero-link { margin-top: 17px; }
   .workflow { padding-block: 48px; }
-  .demo-stage { min-height: 0; }
-  .demo video { width: min(100%, 205px); }
+  .demo-stage { min-height: 0; padding: 14px; }
+  .demo video { width: min(100%, clamp(154px, 43vw, 205px)); }
   .library-inner { gap: 0; }
   .library-copy { padding-block: 47px 12px; }
   .library-art { width: min(100%, 480px); justify-self: center; padding: 21px 7% 50px; }
