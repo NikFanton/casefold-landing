@@ -1,16 +1,38 @@
 (() => {
   'use strict';
 
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+  function startInView(element, start) {
+    if (typeof IntersectionObserver === 'undefined') {
+      if (!reduceMotion.matches) start();
+      return;
+    }
+
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.intersectionRatio < .35) return;
+      observer.disconnect();
+      if (!reduceMotion.matches) start();
+    }, { threshold: .35 });
+    observer.observe(element);
+  }
+
+  const video = document.querySelector('video[data-autoplay]');
+  if (video) {
+    startInView(video, () => {
+      if (video.paused && !video.ended) {
+        video.play().catch(() => {
+          // The native controls remain available if autoplay is blocked.
+        });
+      }
+    });
+  }
+
   const demo = document.querySelector('[data-case-demo]');
   if (!demo) return;
 
   const caregiver = document.body.dataset.page === 'caregiver';
-  const cases = [
-    {
-      title: caregiver ? 'Dad’s appointments' : 'Knee care',
-      cover: 'sun',
-      papers: [['Visit note', '12 Dec'], ['Care plan', '10 Dec'], ['Lab results', '18 Dec']]
-    },
+  const nextCases = [
     caregiver ? {
       title: 'Mom’s care',
       cover: 'cobalt',
@@ -31,7 +53,6 @@
     }
   ];
 
-  const control = demo.querySelector('.case-demo-control');
   const title = demo.querySelector('.case-back b');
   const receipt = demo.querySelector('.art-confirm b');
   const destination = demo.querySelector('.art-confirm small');
@@ -39,14 +60,7 @@
     title: paper.querySelector('b'),
     date: paper.querySelector('small')
   }));
-  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  let index = 0;
-  let timer;
-  let playing = false;
-
-  function nextCase() {
-    index = (index + 1) % cases.length;
-    const example = cases[index];
+  function showCase(example) {
     demo.dataset.cover = example.cover;
     title.textContent = example.title;
     papers.forEach((paper, i) => {
@@ -56,32 +70,22 @@
     destination.textContent = `In ${example.title}`;
   }
 
-  function closeCase() {
+  function switchCase(index) {
     demo.classList.add('is-closed');
     // Swap the cover and papers once the flap has finished closing.
-    timer = setTimeout(() => {
-      nextCase();
-      timer = setTimeout(() => {
+    setTimeout(() => {
+      showCase(nextCases[index]);
+      setTimeout(() => {
         demo.classList.remove('is-closed');
-        timer = setTimeout(closeCase, 4700);
-      }, 330);
+        if (index + 1 < nextCases.length) {
+          setTimeout(() => switchCase(index + 1), 1290);
+        }
+      }, 170);
     }, 760);
   }
 
-  function setPlaying(value) {
-    clearTimeout(timer);
-    playing = value;
-    demo.classList.toggle('is-playing', playing);
-    demo.classList.remove('is-closed');
-    control.textContent = reduceMotion.matches ? 'Next case' : playing ? 'Pause animation' : 'Play animation';
-    if (playing) timer = setTimeout(closeCase, 4700);
-  }
-
-  control.addEventListener('click', () => {
-    if (reduceMotion.matches) nextCase();
-    else setPlaying(!playing);
+  startInView(demo, () => {
+    demo.classList.add('is-playing');
+    setTimeout(() => switchCase(0), 1040);
   });
-  reduceMotion.addEventListener('change', () => setPlaying(!reduceMotion.matches));
-  setPlaying(!reduceMotion.matches);
-  control.hidden = false;
 })();
