@@ -1,1 +1,1 @@
-window.CASEFOLD_CONFIG=Object.freeze({ENDPOINT_URL:"",TIKTOK_PIXEL_ID:"",TIKTOK_CONVERSION_URL:"",CF_BEACON_TOKEN:"",PRIVACY_EMAIL:""});
+window.CASEFOLD_CONFIG=Object.freeze({ENDPOINT_URL:"https://script.google.com/macros/s/AKfycbwwMB8Fv384rz-q_SDyot2mIFZcAgtuPlsd2ZAns6q3sFMdhm2id7EV-PKNYVw31n7J/exec",TIKTOK_PIXEL_ID:"",TIKTOK_CONVERSION_URL:"",CF_BEACON_TOKEN:"",PRIVACY_EMAIL:"guchenko.n@gmail.com"});
