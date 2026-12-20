@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="/assets/css/site.css">
   <script defer src="/assets/js/config.js"></script>
   <script defer src="/assets/js/waitlist.js"></script>
+  <script defer src="/assets/js/case-demo.js"></script>
 </head>
 <body data-page="caregiver">
   <a class="skip-link" href="#content">Skip to content</a>
@@ -61,31 +62,31 @@
             </div>
         <a class="text-link hero-link" href="#how-it-works">See how it works <span aria-hidden="true">↓</span></a>
       </div>
-      <div class="hero-art" aria-hidden="true">
-          <div class="art-grid"></div>
-          <div class="folder-stack">
-            <div class="back-folder back-folder-blue"><span>Dad’s records</span></div>
-            <div class="back-folder back-folder-pink"><span>Mom’s records</span></div>
-            <div class="case-art">
-              <div class="case-back"><b>Dad’s appointments</b><span>3 documents</span></div>
-              <div class="hero-paper paper-left">
-                <b>Visit note</b><small>12 Dec</small>
-                <span class="ruled-lines"></span><span class="paper-highlight"></span>
-              </div>
-              <div class="hero-paper paper-right">
-                <b>Care plan</b><small>10 Dec</small>
-                <span class="ruled-lines"></span><span class="paper-highlight"></span>
-              </div>
-              <div class="hero-paper paper-main">
-                <b>Lab results</b><small>18 Dec</small>
-                <span class="ruled-lines"></span><span class="paper-highlight"></span>
-                <span class="ruled-lines short-lines"></span>
-              </div>
-              <div class="case-pocket"></div>
+      <div class="hero-art" data-case-demo>
+        <div class="art-grid" aria-hidden="true"></div>
+        <div class="folder-stage" aria-hidden="true">
+          <div class="case-art">
+            <div class="case-back"><b>Dad’s appointments</b><span>3 documents</span></div>
+            <div class="hero-paper paper-left">
+              <b>Visit note</b><small>12 Dec</small>
+              <span class="ruled-lines"></span><span class="paper-highlight"></span>
             </div>
+            <div class="hero-paper paper-right">
+              <b>Care plan</b><small>10 Dec</small>
+              <span class="ruled-lines"></span><span class="paper-highlight"></span>
+            </div>
+            <div class="hero-paper paper-main">
+              <b>Lab results</b><small>18 Dec</small>
+              <span class="ruled-lines"></span><span class="paper-highlight"></span>
+              <span class="ruled-lines short-lines"></span>
+            </div>
+            <div class="case-pocket"></div>
+            <div class="case-flap"></div>
           </div>
-          <div class="art-confirm"><span class="art-check">✓</span><span><b>Lab results</b><small>In Dad’s appointments</small></span></div>
         </div>
+        <div class="art-confirm" aria-hidden="true"><span class="art-check">✓</span><span><b>Lab results</b><small>In Dad’s appointments</small></span></div>
+        <button class="case-demo-control" type="button" hidden>Pause animation</button>
+      </div>
     </section>
 
     <section class="workflow wrap" id="how-it-works" aria-labelledby="workflow-title">
@@ -181,6 +182,7 @@
     <nav aria-label="Footer navigation">
       <a href="/">For yourself</a>
       <a href="/privacy/">Privacy policy</a>
+      <a href="https://support.productive-lab.com/?app=casefold">Support</a>
       <a href="https://productive-lab.com/">Productive Lab</a>
       <button data-analytics type="button" hidden></button>
     </nav>
