@@ -1,0 +1,13 @@
+const {test}=require('node:test'), assert=require('node:assert/strict'), vm=require('node:vm'), fs=require('node:fs');
+const code=fs.readFileSync('docs/assets/js/waitlist.js','utf8');
+const start=(result, options={})=>{let submit, requests=[], notices={};const field={value:'',validity:{valid:true},addEventListener(){},removeAttribute(){},setAttribute(k,v){this[k]=v},focus(){}};
+const fields={email:field,utm_content:{},utm_source:{},page:{}};const button={disabled:false}, success={hidden:true,focus(){}};
+const form={elements:fields,parentElement:{querySelector(){return success}},querySelector(q){return q==='button'?button:notices},addEventListener(_,cb){submit=cb;}};
+const hero={dataset:{heroB:'Variant B'}};const document={referrer:'',body:{dataset:{page:'caregiver'}},querySelector(x){return x==='[data-hero-b]'?hero:null;},querySelectorAll(x){return x.startsWith('form')?[form]:[];}};
+vm.runInNewContext(code,{window:{CASEFOLD_CONFIG:{ENDPOINT_URL:options.off?'':'https://example.invalid/exec'}},document,location:{search:'?h=b&utm_source=tiktok',pathname:'/c/'},sessionStorage:{getItem(){return null},setItem(){}},URLSearchParams, AbortController,setTimeout,clearTimeout,FormData:class{constructor(){return [['email','test@example.com']]}},fetch:async(...args)=>{requests.push(args);if(result instanceof Error)throw result;return {ok:true,json:async()=>result}}});
+return {run:()=>submit({preventDefault(){}}), notices,success,button,fields,requests,hero};};
+test('hero and attribution with confirmed success',async()=>{const x=start({ok:true});await x.run();assert.equal(x.hero.textContent,'Variant B');assert.equal(x.fields.utm_content.value,'H2-B');assert.equal(x.fields.utm_source.value,'tiktok');assert.equal(x.requests[0][1].body.toString(),'email=test%40example.com');assert.match(x.success.textContent,/on the list/);});
+test('duplicate',async()=>{const x=start({ok:true,duplicate:true});await x.run();assert.equal(x.success.textContent,"You're already on the list.");});
+for(const [name,body] of [['server',{ok:false,error:'server'}],['network',Error()]])test(name+' failure restores submit',async()=>{const x=start(body);await x.run();assert.equal(x.button.disabled,false);assert.equal(x.success.hidden,true);assert.match(x.notices.textContent,/went wrong/);});
+test('invalid email maps to inline error',async()=>{const x=start({ok:false,error:'invalid_email'});await x.run();assert.equal(x.fields.email['aria-invalid'],'true');assert.match(x.notices.textContent,/valid email/);});
+test('missing endpoint does not submit',async()=>{const x=start({ok:true},{off:true});await x.run();assert.equal(x.requests.length,0);assert.match(x.notices.textContent,/isn't open/);});
