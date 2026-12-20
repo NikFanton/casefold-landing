@@ -49,10 +49,21 @@ function doPost(e) {
     sheet.appendRow([new Date().toISOString(), safeEmail, beta, page, path,
       ...HEADERS.slice(5, 11).map(name => cell_(p[name])), cell_(ref)]);
     SpreadsheetApp.flush();
-    return response_({ok: true});
   } catch (_) {
     return response_({ok: false, error: 'server'});
   } finally {
     if (acquired) lock.releaseLock();
   }
+
+  try {
+    const recipient = PropertiesService.getScriptProperties().getProperty('NOTIFY_EMAIL');
+    if (recipient) {
+      MailApp.sendEmail(recipient, 'New CaseFold waitlist signup',
+        'A new signup was added to the CaseFold waitlist.');
+    }
+  } catch (error) {
+    // The signup is already stored. A mail delivery error must not undo it.
+    console.error('CaseFold signup notification failed', error);
+  }
+  return response_({ok: true});
 }
