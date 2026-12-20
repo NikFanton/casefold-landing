@@ -190,6 +190,7 @@ h2 { font-size: clamp(2.6rem, 5vw, 4.35rem); }
   border-radius: 0 0 4.8cqw 4.8cqw;
 }
 .hero-paper {
+  --corner: 3.7cqw;
   position: absolute;
   z-index: 1;
   top: -8%;
@@ -197,20 +198,29 @@ h2 { font-size: clamp(2.6rem, 5vw, 4.35rem); }
   height: 74%;
   padding: 5.2% 4.3%;
   border-radius: 1.05cqw;
-  background: #fffefa;
   color: var(--ink);
-  box-shadow: 0 1.6cqw 3.5cqw #2e28653d;
+  filter: drop-shadow(0 1.6cqw 1.75cqw #2e28653d);
   transform: var(--placement);
   animation: file-paper .82s cubic-bezier(.2,.72,.22,1) both;
+}
+.hero-paper::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: #fffefa;
+  clip-path: polygon(0 0, calc(100% - var(--corner)) 0, 100% var(--corner), 100% 100%, 0 100%);
 }
 .hero-paper::after {
   content: "";
   position: absolute;
   top: 0;
   right: 0;
-  width: 3.7cqw;
+  width: var(--corner);
   aspect-ratio: 1;
-  background: linear-gradient(45deg, var(--fold) 0 50%, #e8eafa 50% 100%);
+  background: var(--fold);
+  clip-path: polygon(0 0, 100% 100%, 0 100%);
 }
 .hero-paper b, .hero-paper small { display: block; }
 .hero-paper b { font-size: 2.85cqw; letter-spacing: -.04em; white-space: nowrap; line-height: 1.1; }
