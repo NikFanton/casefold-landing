@@ -1,6 +1,6 @@
 # CaseFold: landing & waitlist
 
-Static, mobile-first landing pages for CaseFold: `/` for people managing their own records, `/c/` for caregivers, and a draft policy at `/privacy/`. Both audiences support `?h=b`. Google Apps Script writes submissions to a private Sheet; the site never accepts medical records.
+Static, mobile-first landing pages for CaseFold: `/` for people managing their own records, `/c/` for caregivers, a draft waitlist policy at `/privacy/`, and the policy of the app at `/privacy/app/` (its address is used in the app and in App Store Connect, keep it working). Both audiences support `?h=b`. Google Apps Script writes submissions to a private Sheet; the site never accepts medical records.
 
 
 ## Local checks
