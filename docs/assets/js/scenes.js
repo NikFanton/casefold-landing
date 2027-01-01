@@ -15,32 +15,58 @@
   const ramp = (v, start, end) => { const t = clamp((v - start) / (end - start)); return t * t * (3 - 2 * t); };
   const place = (node, x, y, rotate = 0, scale = 1) => { node.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${rotate}deg) scale(${scale})`; };
 
-  // Scenes near the screen are drawn once per frame, and only after a scroll or a resize.
+  // The page is measured once per width. While it scrolls nothing is read back from the layout, and scenes only
+  // move finished layers, so a phone never has to lay out or paint again in the middle of a swipe.
+  // H is the height with Safari's bars open: it does not change when the bars fold away.
+  const probe = document.body.appendChild(document.createElement('div'));
+  probe.style.cssText = 'position:absolute;top:0;width:0;height:100svh;visibility:hidden;pointer-events:none';
+  let W = 0, H = 0, isQueued = false;
   const scenes = [];
-  let isQueued = false;
+  // A scene is { node, draw(y), measure() }. `top` and `height` are its place on the page.
+  function scene(one) { scenes.push(one); }
   function drawScenes() {
     isQueued = false;
-    for (const scene of scenes) if (scene.isNear) scene.draw();
+    const y = scrollY;
+    tint(y);
+    for (const one of scenes) {
+      const isNear = one.top < y + H * 1.3 && one.top + one.height > y - H * .3;
+      // A scene that was left behind by a jump is drawn once more, in its final state.
+      if (isNear || one.wasNear !== false) one.draw(y);
+      one.wasNear = isNear;
+    }
+  }
+  // Safari paints the strips behind its bars with the colour of the page, so the page takes the colour of the section
+  // that is on the screen.
+  const sections = $$('main > section');
+  let shade = '';
+  function tint(y) {
+    const at = sections.find(node => node.pageEnd > y + H / 2) || sections.at(-1), next = at.dataset.tint;
+    if (next !== shade) document.body.style.backgroundColor = shade = next;
   }
   function queue() {
     if (isQueued) return;
     isQueued = true;
     requestAnimationFrame(drawScenes);
   }
-  const nearby = new IntersectionObserver(entries => {
-    for (const entry of entries) scenes.find(s => s.node === entry.target).isNear = entry.isIntersecting;
-    queue();
-  }, { rootMargin: '25% 0px' });
-  function scene(node, draw) {
-    scenes.push({ node, draw, isNear: false });
-    nearby.observe(node);
+  function measureAll() {
+    const w = document.documentElement.clientWidth, h = probe.offsetHeight;
+    if (w !== W || h !== H) {
+      W = w; H = h;
+      for (const one of scenes) one.measure?.();
+    }
+    for (const node of sections) node.pageEnd = node.getBoundingClientRect().bottom + scrollY;
+    for (const one of scenes) {
+      const box = one.node.getBoundingClientRect();
+      one.top = box.top + scrollY;
+      one.height = box.height;
+      one.wasNear = undefined;
+    }
+    if (!still) queue();
   }
-  addEventListener('scroll', queue, { passive: true });
-  addEventListener('resize', queue);
   // How far a tall section has been scrolled while its stage stands still.
-  const pinned = node => { const box = node.getBoundingClientRect(); return clamp(-box.top / Math.max(box.height - innerHeight, 1)); };
-  // 0 when the top of the element reaches `from` of the screen, 1 when it reaches `to`.
-  const passing = (node, from, to) => clamp((from - node.getBoundingClientRect().top / innerHeight) / (from - to));
+  const pinned = (one, stageHeight, y) => clamp((y - one.top) / Math.max(one.height - stageHeight, 1));
+  // 0 when a place on the page reaches `from` of the screen, 1 when it reaches `to`.
+  const passing = (top, y, from, to) => clamp((from - (top - y) / H) / (from - to));
 
   $$('[data-ground]').forEach(node => { node.innerHTML = ground(node.dataset.ground); });
 
@@ -53,10 +79,14 @@
   closing($('[data-closing]'));
   floatingButton();
 
-  // 1. Papers lie around. They can be thrown into the case by hand, and scrolling files the rest.
+  measureAll();
+  new ResizeObserver(measureAll).observe(document.body);
+  addEventListener('resize', measureAll);
+  addEventListener('scroll', queue, { passive: true });
+
+  // 1. Papers lie around. A tap or a throw puts one into the case, and scrolling files the rest.
   function hero(section) {
     const stage = $('.hero-stage', section), front = $('.hero-pocket', section), art = $('[data-hero-pocket]', section), copy = $('.hero-copy', section);
-    const count = $('[data-count]', section), hint = $('[data-hint]', section);
     const inside = caregiver
       ? [['scan', 'Chest X-ray', '8 Dec'], ['letter', 'Insurance letter', '2 Dec'], ['table', 'Lab results', '18 Dec'], ['form', 'Consent form', '20 Nov']]
       : [['receipt', 'Winter tyres', '20 Oct'], ['letter', 'Tax office letter', '4 Nov'], ['table', 'Lab results', '18 Dec'], ['form', 'Lease', '22 Dec']];
@@ -76,7 +106,7 @@
       const isLoose = i >= inside.length;
       return { node, i, isLoose, byHand: false, isIn: !isLoose, x: 0, y: 0, r: 0, vx: 0, vy: 0, vr: 0, wait: still ? 0 : .12 + i * .09, held: null };
     });
-    let size, width, height, frame = 0, last = 0, progress = 0, recoil = 0, recoilSpeed = 0, pointer = [0, 0];
+    let size, width, height, bottom, depth, frame = 0, last = 0, progress = 0, recoil = 0, recoilSpeed = 0, pointer = [0, 0];
 
     function measure() {
       const narrow = stage.clientWidth <= 860, title = $('h1', copy);
@@ -84,26 +114,29 @@
       title.style.fontSize = '';
       width = narrow ? clamp(stage.clientWidth * .235, 82, 130) : clamp(stage.clientWidth * .108, 110, 190);
       height = width * 150 / 110;
-      const full = parseFloat(getComputedStyle(title).fontSize), floor = front.offsetTop - (narrow ? 84 : height * .52);
+      const full = parseFloat(getComputedStyle(title).fontSize), floor = front.offsetTop - (narrow ? Math.min(84, stage.clientHeight * .1) : height * .52);
       for (let scale = .94; scale > .5 && copy.offsetTop + copy.offsetHeight > floor; scale -= .06) title.style.fontSize = `${full * scale}px`;
       size = [stage.clientWidth, stage.clientHeight, front.offsetTop, narrow];
+      bottom = copy.offsetTop + copy.offsetHeight;
+      depth = front.offsetHeight * (narrow ? .08 : .3);
       stage.style.setProperty('--w', `${width}px`);
-      art.innerHTML = widePocket('cobalt', narrow ? .17 : .3);
+      art.innerHTML = widePocket('cobalt', size[3] ? .08 : .3);
     }
 
     function target(item) {
       const [w, h, lip, narrow] = size;
       if (item.isIn) {
-        const at = slots[item.i], dip = front.offsetHeight * (narrow ? .17 : .3) * (1 - Math.abs(at - .5) * 2);
-        return [at * w - width / 2, lip + dip - height * (narrow ? .46 : .6) + (item.i % 3) * 9, (at - .5) * 16 + (item.i % 2 ? 3 : -3)];
+        const at = slots[item.i], dip = depth * (1 - Math.abs(at - .5) * 2);
+        const y = lip + dip - height * (narrow ? .46 : .6) + (item.i % 3) * 9;
+        return [at * w - width / 2, narrow ? Math.max(y, bottom + 14) : y, (at - .5) * 16 + (item.i % 2 ? 3 : -3)];
       }
       if (narrow) {
         // On a phone the loose papers fill what is left between the words and the pocket.
-        const [x, y, r] = tall[item.i - inside.length], top = copy.offsetTop + copy.offsetHeight + 6, room = Math.max(lip - height * .62 - top, 20);
+        const [x, y, r] = tall[item.i - inside.length], top = bottom + 6, room = Math.max(lip - height * .62 - top, 20);
         return [x * w - width / 2, top + y * room, r];
       }
-      const [x, y, r] = wide[item.i - inside.length], depth = 8 + (item.i % 3) * 7;
-      return [x * w - width / 2 + pointer[0] * depth, y * h + pointer[1] * depth, r];
+      const [x, y, r] = wide[item.i - inside.length], lean = 8 + (item.i % 3) * 7;
+      return [x * w - width / 2 + pointer[0] * lean, y * h + pointer[1] * lean, r];
     }
 
     function settle() {
@@ -115,9 +148,6 @@
         if (item.isIn && !wasIn) recoilSpeed += 190;
         item.node.classList.toggle('is-in', item.isIn);
       });
-      const filed = items.filter(i => i.isIn).length, left = items.length - filed;
-      count.textContent = `${filed} docs`;
-      hint.textContent = left ? (left === around.length ? 'Drag the rest in' : `${left} to go`) : 'All in one place';
     }
 
     // Small fixed steps, so that papers fall equally fast on a slow screen and a fast one.
@@ -160,7 +190,10 @@
     measure();
     for (const item of items) {
       const [x, y, r] = target(item);
-      [item.x, item.y, item.r] = still ? [x, y, r] : [x + (item.i % 2 ? 90 : -90), -height * 1.6, r + (item.i % 2 ? 50 : -50)];
+      // On a phone papers slide in from the sides, so that they never fly over the headline.
+      if (still) [item.x, item.y, item.r] = [x, y, r];
+      else if (size[3]) [item.x, item.y, item.r] = [x + width / 2 < size[0] / 2 ? -width * 1.6 : size[0] + width * .6, y + 30, r + (item.i % 2 ? 40 : -40)];
+      else [item.x, item.y, item.r] = [x + (item.i % 2 ? 90 : -90), -height * 1.6, r + (item.i % 2 ? 50 : -50)];
       place(item.node, item.x, item.y, item.r);
       item.node.classList.toggle('is-in', item.isIn);
     }
@@ -169,12 +202,13 @@
 
     for (const item of items.filter(i => i.isLoose)) {
       const { node } = item;
-      let from = null;
+      let from = null, moved = 0;
       node.addEventListener('pointerdown', event => {
         if (event.button) return;
         const box = stage.getBoundingClientRect();
         from = [event.clientX - box.left - item.x, event.clientY - box.top - item.y, event.clientX];
         item.held = [item.x, item.y, item.r];
+        moved = 0;
         node.setPointerCapture(event.pointerId);
         node.classList.add('is-held');
         node.classList.remove('is-in');
@@ -187,15 +221,18 @@
           return;
         }
         const box = stage.getBoundingClientRect();
+        moved += Math.abs(event.movementX) + Math.abs(event.movementY);
         item.held = [event.clientX - box.left - from[0], event.clientY - box.top - from[1], clamp((event.clientX - from[2]) * .25, -24, 24)];
         from[2] = lerp(from[2], event.clientX, .15);
         wake();
       });
-      const drop = () => {
+      const drop = event => {
         if (!from) return;
         from = null;
+        // A tap is enough: on a phone a paper cannot be dragged down without scrolling the page.
+        const isTap = event.type === 'pointerup' && moved < 8;
         // A throw counts: where the paper would be a moment later decides.
-        const lands = item.y + height * .8 + item.vy * .18 > size[2];
+        const lands = isTap ? !item.byHand : item.y + height * .8 + item.vy * .18 > size[2];
         item.held = null;
         item.byHand = lands;
         if (!lands) item.isIn = false;
@@ -213,19 +250,19 @@
         wake();
       }, { passive: true });
     }
-    addEventListener('resize', () => { measure(); wake(); });
-    if (!still) scene(section, () => {
-      const next = pinned(section);
+    const one = { node: section, measure() { measure(); wake(); }, draw(y) {
+      const next = still ? 0 : pinned(one, size[1], y);
       if (next === progress) return;
       progress = next;
       settle();
       wake();
-    });
+    } };
+    scene(one);
   }
 
   // 2. The same paper is framed, read and put away.
   function scan(section) {
-    const stage = $('.scan-stage', section), art = $('[data-scan-art]', section), sheet = $('[data-sheet]', section), frame = $('[data-frame]', section);
+    const stage = $('.scan-stage', section), art = $('[data-scan-art]', section), sheet = $('[data-sheet]', section), frame = $('[data-frame]', section), corners = [...frame.children];
     const fill = $('[data-scan-fill]', section), beam = $('[data-beam]', section), holder = $('[data-scan-case]', section), ask = $('[data-ask]', section);
     const beats = $$('[data-beat]', section), marks = $$('[data-mark]', section), button = $('[data-ask-button]', section);
 
@@ -246,23 +283,29 @@
     sheet.after(lid);
 
     let m;
+    const upright = matchMedia('(max-width: 860px) and (orientation: portrait)');
     function measure() {
-      const w = art.clientWidth, h = art.clientHeight, narrow = w <= 860, flat = still;
+      const w = art.clientWidth, h = art.clientHeight, narrow = upright.matches, flat = still;
       const copyEnd = flat ? 0 : narrow ? Math.max(...beats.map(b => b.offsetHeight)) + $('.scan-copy', section).offsetTop + 22 : 0;
-      const sheetW = narrow ? Math.min(w * .72, (h - copyEnd - 190) / 1.36, 420) : Math.min(w * .32, h * .74 / 1.36, 520);
-      const caseW = narrow ? Math.min(w * .88, 480) : Math.min(w * .42, h * .85, 640);
+      const sheetW = narrow ? Math.min(w * .8, (h - copyEnd - 26) / 1.36, 460) : Math.min(w * .32, h * .74 / 1.36, 520);
+      const caseW = narrow ? Math.min(w * .88, 480, (h - copyEnd) * .46 / .62) : Math.min(w * .42, h * .85, 640);
       section.style.setProperty('--sw', `${sheetW}px`);
       section.style.setProperty('--cw', `${caseW}px`);
       holder.style.setProperty('--w', `${caseW * .31}px`);
       const sheetH = sheetW * 1.36, cx = flat || narrow ? w / 2 : w * .655;
       const cy = narrow ? copyEnd + sheetH / 2 : h / 2;
-      m = { w, h, narrow, sheetW, sheetH, caseW, caseH: caseW * .62, cx, cy, caseY: narrow ? copyEnd + (h - copyEnd) * .32 : h * .4 };
+      m = { w, h, narrow, sheetW, sheetH, caseW, caseH: caseW * .62, cx, cy, caseY: narrow ? h - caseW * .62 - 92 : h * .4, stageH: stage.clientHeight };
+      // Put away, the sheet hangs over the case. On a phone it has to fit under the words.
+      m.hang = narrow ? copyEnd + sheetH * .19 : m.caseY - sheetH * .22;
+      m.hangScale = narrow ? .36 : .5;
+      m.tagsY = narrow ? cy + sheetH / 2 - 6 : 0;
       m.tags = tags.map(t => [t.offsetWidth, t.offsetHeight]);
       m.marks = marks.map(mark => {
         let x = 0, y = 0;
         for (let n = mark; n && n !== sheet; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
         return [x, y, (y + mark.offsetHeight) / sheetH];
       });
+      m.tagsY -= m.tags.reduce((sum, tag) => sum + tag[1] + 6, 0);
       m.ask = [ask.offsetWidth, ask.offsetHeight];
     }
 
@@ -272,15 +315,14 @@
 
       // Framing: the paper lies crooked on the table until the corners take hold of it.
       const small = caseW * .31 / sheetW, slotX = cx, slotY = caseY + caseH * .28;
-      const scale = lerp(lerp(.86, 1, aim), lerp(.5, small, away), file);
-      const y = lerp(lerp(cy + 24 * (1 - aim), caseY - sheetH * .22, file), slotY, away);
+      const scale = lerp(lerp(.86, 1, aim), lerp(m.hangScale, small, away), file);
+      const y = lerp(lerp(cy + 24 * (1 - aim), m.hang, file), slotY, away);
       const tilt = lerp(-17, 0, aim) + 3 * file;
       sheet.style.transform = `translate3d(${lerp(cx, slotX, file) - sheetW / 2}px, ${y - sheetH / 2}px, 0) perspective(1100px) rotateX(${lerp(42, 0, aim)}deg) rotate(${tilt}deg) scale(${scale})`;
 
-      const loose = lerp(1.3, 1.07, aim), fw = sheetW * loose, fh = sheetH * lerp(.95, 1.06, aim);
-      frame.style.width = `${fw}px`;
-      frame.style.height = `${fh}px`;
-      place(frame, cx - fw / 2, cy - fh / 2, 0, lerp(1, 1.08, ramp(p, .52, .58)));
+      // Four corners that never change their size: only their places move.
+      const spread = lerp(1, 1.08, ramp(p, .52, .58)), fw = sheetW * lerp(1.3, 1.07, aim) * spread / 2, fh = sheetH * lerp(.95, 1.06, aim) * spread / 2;
+      corners.forEach((corner, i) => place(corner, cx + (i === 1 || i === 2 ? fw - 46 : -fw), cy + (i > 1 ? fh - 46 : -fh)));
       frame.style.opacity = 1 - ramp(p, .52, .58);
 
       // Reading: words light up as the beam passes them, then step out of the page.
@@ -288,23 +330,23 @@
       beam.style.opacity = read > 0 && read < 1 ? 1 : 0;
       marks.forEach((mark, i) => {
         const [mx, my, at] = m.marks[i];
-        mark.style.setProperty('--on', ramp(read, at - .02, at + .06));
+        mark.classList.toggle('is-read', read >= at);
         const out = ramp(p, .27 + at * .22, .36 + at * .22), gone = ramp(p, .59 + i * .008, .66 + i * .008);
         const fromX = cx - sheetW / 2 + mx, fromY = cy - sheetH / 2 + my;
-        const toX = narrow ? cx - m.tags[i][0] / 2 : Math.min(cx + sheetW / 2 - 26 + (i % 2) * 20, m.w - m.tags[i][0] - 16);
-        const toY = narrow ? cy + sheetH / 2 - 34 + i * (m.tags[i][1] + 5) : cy - sheetH * .36 + i * sheetH * .21;
+        const toX = narrow ? cx - m.tags[i][0] / 2 + (i % 2 ? 14 : -14) : Math.min(cx + sheetW / 2 - 26 + (i % 2) * 20, m.w - m.tags[i][0] - 16);
+        const toY = narrow ? m.tagsY + i * (m.tags[i][1] + 6) : cy - sheetH * .36 + i * sheetH * .21;
         place(tags[i], lerp(lerp(fromX, toX, out), cx - m.tags[i][0] / 2, gone), lerp(lerp(fromY, toY, out), y, gone), lerp(0, (i % 2 ? 2.5 : -2) * out, 1 - gone), lerp(lerp(.8, 1, out), .3, gone));
         tags[i].style.opacity = ramp(out, 0, .25) * (1 - ramp(gone, .5, 1));
       });
 
       // Filing: the colour of the case unfolds from below and the case comes up with it.
-      const rise = ramp(p, .58, .72), top = lerp(100, -45, rise), tip = lerp(100, -70, rise);
-      fill.style.clipPath = `polygon(0 ${top}%, 50% ${tip}%, 100% ${top}%, 100% 100%, 0 100%)`;
+      fill.style.transform = `translate3d(0, ${lerp(m.stageH * 1.01, -m.stageH * .3, ramp(p, .58, .72))}px, 0)`;
+      section.classList.toggle('is-filed', p > .74);
       const up = ramp(p, .63, .76), dip = Math.sin(clamp((p - .87) / .07) * Math.PI) * 10;
       for (const layer of [holder, lid]) place(layer, cx - caseW / 2, lerp(m.h * 1.1, caseY, up) + dip);
       fan.forEach((node, i) => place(node, caseW * (i ? .63 : .06), caseH * lerp(.5, .015 + i * .03, ramp(p, .68, .78)), i ? 7 : -6));
       const asked = ramp(p, .7, .75) * (1 - ramp(p, .84, .88)), isAdded = p > .785;
-      place(ask, cx - m.ask[0] / 2, caseY + caseH + (narrow ? 20 : 34), 0, lerp(.7, 1, asked));
+      place(ask, cx - m.ask[0] / 2, caseY + caseH + (narrow ? 18 : 34), 0, lerp(.7, 1, asked));
       ask.style.opacity = asked;
       ask.classList.toggle('is-added', isAdded);
       button.textContent = isAdded ? 'Added' : 'Add';
@@ -319,16 +361,14 @@
       });
     }
 
-    measure();
-    if (still) { draw(.56); addEventListener('resize', () => { measure(); draw(.56); }); return; }
-    let at = -1, wide = 0;
-    scene(section, () => {
-      const p = pinned(section), box = innerWidth * 10000 + stage.clientHeight;
-      if (box !== wide) { wide = box; measure(); } else if (p === at) return;
+    let at = -1;
+    const one = { node: section, measure() { measure(); at = -1; if (still) draw(.56); }, draw(y) {
+      const p = pinned(one, m.stageH, y);
+      if (p === at) return;
       at = p;
       draw(p);
-    });
-    draw(0);
+    } };
+    scene(one);
   }
 
   // 3. Cases slide over each other like folders in a drawer.
@@ -346,9 +386,9 @@
       [['table', 'Income statement', '8 Dec'], ['receipt', 'Donations', '30 Nov'], ['letter', 'Tax office', '4 Nov']],
       [['receipt', 'Flight tickets', '11 Dec'], ['form', 'Booking', '10 Dec'], ['letter', 'Travel insurance', '9 Dec']]
     ];
-    $$('[data-folder]').forEach((folder, i) => {
+    const folders = $('.folders'), stage = $('.folder-stage'), all = $$('[data-folder]');
+    all.forEach((folder, i) => {
       const [cover, fold] = folder.dataset.folder.split(' '), c = look(cover);
-      folder.style.setProperty('--i', i);
       folder.style.setProperty('--base', c.base);
       folder.style.setProperty('--on-cover', c.ink);
       const page = document.createElement('div'), fan = document.createElement('div'), front = document.createElement('div'), note = $('p', folder);
@@ -361,21 +401,29 @@
       fan.append(...nodes);
       page.append(fan, front);
       folder.append(page);
-      const draw = p => {
-        const wide = innerWidth > 860, h = page.offsetHeight, w = wide ? Math.min(innerWidth * .2, h * .44) : Math.min(innerWidth * .31, h * .36);
+      const one = { node: folders };
+      let w = 0, h = 0, tab = 0;
+      const pose = p => nodes.forEach((node, n) => {
+        const side = n - 1, t = ramp(p, n * .12, .7 + n * .12);
+        place(node, side * w * lerp(.3, W > 860 ? 1.04 : .7, t), lerp(w * 1.25, side ? 8 : -10, t), lerp(side * -14, [-7, 2, 8][n], t));
+      });
+      one.measure = () => {
+        h = page.offsetHeight;
+        w = W > 860 ? Math.min(W * .2, h * .44) : Math.min(W * .36, h * .36);
         folder.style.setProperty('--w', `${w}px`);
-        folder.style.setProperty('--ph', `${clamp(innerWidth * .2, 120, h * .36)}px`);
-        // Only the name stays on the edge of a folder once the next one covers it.
-        const next = folder.nextElementSibling;
-        if (next) note.style.opacity = ramp((next.getBoundingClientRect().top - folder.getBoundingClientRect().top) / h, .22, .5);
-        nodes.forEach((node, n) => {
-          const side = n - 1, t = ramp(p, n * .12, .7 + n * .12);
-          place(node, side * w * lerp(.3, 1.04, t), lerp(w * 1.25, side ? 8 : -10, t), lerp(side * -14, [-7, 2, 8][n], t));
-        });
+        folder.style.setProperty('--ph', `${clamp(W * .2, 120, h * .36)}px`);
+        tab = (stage.offsetHeight - 12 - h) / (all.length - 1);
+        if (still) pose(1);
       };
-      if (still) { draw(1); addEventListener('resize', () => draw(1)); return; }
-      scene(folder, () => draw(passing(folder, 1, .36)));
-      draw(0);
+      // A folder waits a page below the one before it, then comes up and leaves only its edge in sight.
+      const rest = (n, gone) => Math.max(n * h - gone, n * tab) + 12;
+      one.draw = y => {
+        const gone = clamp(y - one.top, 0, (all.length - 1) * (h - tab)), at = rest(i, gone);
+        place(folder, 0, at);
+        pose(passing(one.top + i * h, y, 1, .36));
+        if (all[i + 1]) note.style.opacity = ramp((rest(i + 1, gone) - at) / h, .22, .5);
+      };
+      scene(one);
     });
   }
 
@@ -406,6 +454,8 @@
       page.className = 'text-page';
       page.style.setProperty('--accent', accent);
       const parts = ['b', 'small', 'p'].map(tag => page.appendChild(document.createElement(tag)));
+      // The text is there from the start, so that the first measure sees the real height of a page.
+      parts.forEach((part, i) => { part.textContent = [title, date, text][i]; });
       const wrap = document.createElement('div');
       wrap.className = 'text-wrap';
       wrap.append(page);
@@ -414,35 +464,55 @@
     });
 
     function highlight(node, text, query) {
-      node.textContent = '';
-      const at = query ? text.toLowerCase().indexOf(query) : -1;
-      if (at < 0) { node.textContent = text; return false; }
+      const at = query ? text.toLowerCase().indexOf(query) : -1, now = at < 0 ? '' : query;
+      // A page is written again only when its highlighted words change.
+      if (node.shown === now) return at >= 0;
+      node.shown = now;
+      node.textContent = at < 0 ? text : '';
+      if (at < 0) return false;
       const mark = document.createElement('mark');
       mark.textContent = text.slice(at, at + query.length);
       node.append(text.slice(0, at), mark, text.slice(at + query.length));
       return true;
     }
 
+    const box = {};
+    function measure() {
+      box.isColumn = W <= 720;
+      box.w = row.clientWidth;
+      box.h = row.clientHeight;
+      box.pageW = pages[0].page.offsetWidth;
+      // In a column every paper shows its text down to the last line, so the longest one decides.
+      box.pageH = box.isColumn ? Math.max(...pages.map(p => p.parts[2].offsetTop + p.parts[2].offsetHeight)) + 12 : pages[0].page.offsetHeight;
+      layout();
+    }
     function layout() {
-      const query = input.value.trim().toLowerCase(), found = pages.map(p => p.parts.map((part, i) => highlight(part, p.texts[i], query)).some(Boolean));
-      const total = found.filter(Boolean).length, w = row.clientWidth, pageW = pages[0].page.offsetWidth, side = Math.max(w * .05, 20);
-      const narrow = w < 720;
-      let hit = 0;
+      const typed = input.value.trim().toLowerCase(), query = typed.length > 1 ? typed : '', found = pages.map(p => p.parts.map((part, i) => highlight(part, p.texts[i], query)).some(Boolean));
+      const total = found.filter(Boolean).length, { w, h, pageW, pageH, isColumn } = box, side = Math.max(w * .05, 20);
+      let hit = 0, miss = 0;
       pages.forEach((p, i) => {
-        // Found pages come forward and stand side by side, the others stay in the stack behind them.
-        const isHit = found[i], gap = (w - side * 2 - pageW) / (pages.length - 1);
-        let x = side + i * gap, y = 34 + Math.abs(i - 3) * 2, r = (i - 3) * 2.2;
-        if (query && isHit) {
-          const step = Math.min(pageW * 1.06, total > 1 ? (w - side * 2 - pageW) / (total - 1) : 0);
-          x = w / 2 - pageW / 2 + (hit - (total - 1) / 2) * step;
-          y = narrow ? -12 + hit * 9 : -9;
-          r = (hit - (total - 1) / 2) * 3;
-          hit += 1;
-        } else if (query) y = 62;
-        p.wrap.style.zIndex = query && isHit ? 20 + hit : i;
-        p.page.style.setProperty('--x', `${x}px`);
-        p.page.style.setProperty('--y', `${y}%`);
-        p.page.style.setProperty('--r', `${r}deg`);
+        const isHit = query && found[i];
+        let x, y, r;
+        if (isColumn) {
+          // On a phone the papers lie under each other. Found ones come up and can be read whole, the others slip down.
+          x = side;
+          r = (i % 2 ? .8 : -.8);
+          y = isHit ? hit * Math.min(pageH + 12, (h - pageH) / Math.max(total - 1, 1)) : query ? h - 46 + miss * 5 : i * (h - pageH * .8) / (pages.length - 1);
+        } else {
+          // Found pages come forward and stand side by side, the others stay in the stack behind them.
+          x = side + i * (w - side * 2 - pageW) / (pages.length - 1);
+          y = pageH * (query ? .62 : .34 + Math.abs(i - 3) * .02);
+          r = (i - 3) * 2.2;
+          if (isHit) {
+            const at = hit - (total - 1) / 2;
+            x = w / 2 - pageW / 2 + at * Math.min(pageW * 1.06, total > 1 ? (w - side * 2 - pageW) / (total - 1) : 0);
+            y = pageH * -.09;
+            r = at * 3;
+          }
+        }
+        if (isHit) hit += 1; else miss += 1;
+        p.wrap.style.zIndex = isHit ? 20 + hit : i;
+        place(p.wrap, x, y, r);
       });
       count.textContent = query ? (total === 1 ? '1 page' : `${total} pages`) : '';
       $$('button', words).forEach(b => b.setAttribute('aria-pressed', b.textContent.toLowerCase() === query));
@@ -459,9 +529,8 @@
     }
     input.addEventListener('input', () => { take(); layout(); });
     input.addEventListener('focus', () => { if (!isTaken) { take(); input.value = ''; layout(); } });
-    addEventListener('resize', layout);
-    layout();
-    if (still) { input.value = queries[0]; layout(); return; }
+    scene({ node: section, measure, draw() {} });
+    if (still) { input.value = queries[0]; return; }
 
     function type(index, length) {
       if (isTaken) return;
@@ -475,7 +544,7 @@
       if (!entry.isIntersecting) return;
       seen.disconnect();
       timer = setTimeout(type, 350, 0, 1);
-    }, { threshold: .25 });
+    }, { threshold: .2 });
     seen.observe(row);
   }
 
@@ -483,7 +552,15 @@
   function phones(section) {
     if (still) return;
     const row = $('.phones-row', section);
-    scene(section, () => row.style.setProperty('--p', ramp(passing(row, 1.05, .25), 0, 1)));
+    const shots = $$('img', row), rise = [240, 90, 340];
+    let offset = 0;
+    // On a phone the screens lie in a row that is swiped by hand, so they stay where they are.
+    const one = { node: section, measure() { offset = row.getBoundingClientRect().top - section.getBoundingClientRect().top; if (W <= 860) shots.forEach(shot => { shot.style.transform = ''; }); }, draw(y) {
+      if (W <= 860) return;
+      const p = ramp(passing(one.top + offset, y, 1.05, .25), 0, 1);
+      shots.forEach((shot, i) => place(shot, 0, (1 - p) * rise[i]));
+    } };
+    scene(one);
   }
 
   // 6. The page goes in, the flap comes down, the lock snaps. The same scene as in the app's first launch.
@@ -496,17 +573,21 @@
     $('.lock rect', node).style.stroke = 'none';
     $('.inside', node).after(page);
     const [up, down, shade] = ['.flap-back', '.flap', '.flap-shadow'].map(s => $(s, node));
+    let height = 0, offset = 0;
     const draw = p => {
       const drop = ramp(p, 0, .5), lid = ramp(p, .46, .86), turn = -Math.cos(Math.PI * lid);
-      place(page, 0, lerp(-node.offsetHeight * .56, 0, drop), lerp(-4, 0, drop));
+      place(page, 0, lerp(-height * .56, 0, drop), lerp(-4, 0, drop));
       up.style.transform = `scaleY(${Math.min(turn, 0)})`;
       down.style.transform = `scaleY(${Math.max(turn, 0)})`;
       shade.style.transform = `scaleY(${Math.max(turn, 0)})`;
       node.classList.toggle('is-shut', lid > .97);
     };
-    if (still) { draw(1); return; }
-    scene(section, () => draw(passing(node, .8, .3)));
-    draw(0);
+    const one = { node: section, measure() {
+      height = node.offsetHeight;
+      offset = node.getBoundingClientRect().top - section.getBoundingClientRect().top;
+      if (still) draw(1);
+    }, draw(y) { draw(passing(one.top + offset, y, .8, .3)); } };
+    scene(one);
   }
 
   // 7. After a sign-up the visitor's own paper is stamped and goes into the case.
@@ -524,5 +605,13 @@
       button.classList.toggle('is-on', ![...busy.values()].some(Boolean));
     });
     for (const node of busy.keys()) watch.observe(node);
+    // Straight to the form, ready to type: no ride past every scene on the way.
+    button.addEventListener('click', event => {
+      const form = $('[data-closing] form');
+      if (form.hidden) return;
+      event.preventDefault();
+      $('[data-card]').scrollIntoView({ block: 'center' });
+      form.elements.email.focus({ preventScroll: true });
+    });
   }
 })();

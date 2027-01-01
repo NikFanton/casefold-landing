@@ -112,7 +112,8 @@
     const name = document.createElement('b'), day = document.createElement('small');
     name.textContent = title;
     day.textContent = date;
-    node.append(name, day);
+    // A flat shadow instead of a blurred one: it is part of the drawn sheet and costs nothing while the sheet moves.
+    node.append(document.createElement('i'), name, day);
     node.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="${art.fill || ''}" fill="${art.tint || 'none'}"/>` +
       `<path class="lines" d="${art.lines}"/><path class="strokes" d="${art.strokes}" stroke="${art.stroke || '#1D1B24'}"/></svg>`);
     return node;

@@ -19,9 +19,9 @@ Open http://localhost:8080/ and http://localhost:8080/c/?h=b. By default the pro
 `/` and `/c/` share one structure, `assets/css/fold.css` and two scripts. The policy pages still use `assets/css/site.css`.
 
 - `assets/js/paper.js` draws covers, folds and sheets. Colors and folds are copied from the app's design prototype (`Covers.swift`, `Samples.swift`), so change them there first.
-- `assets/js/scenes.js` moves them. Scrolling is never taken over: each scene is a function of how far the page has gone. With "reduce motion" every scene stands still in its final state.
+- `assets/js/scenes.js` moves them. Scrolling is never taken over: each scene is a function of how far the page has gone. While the page scrolls, scenes only move finished layers (`transform`, `opacity`): no animated `clip-path`, sizes, blurred shadows or reading of the layout, and one sticky stage per scene. Anything else drops frames in Safari on a phone. With "reduce motion" every scene stands still in its final state.
 - Everything on the sheets and in the screenshots is made up. The screenshots come from a debug build with English samples.
-- The waitlist form and its fields are unchanged; `waitlist.js` finds them by `data-waitlist`.
+- The form asks only for an email. The `beta` column in the Sheet stays for earlier sign-ups and is written as `false`. `waitlist.js` finds the forms by `data-waitlist`.
 
 ## Set up Apps Script and Sheets
 
@@ -64,7 +64,7 @@ The endpoint uses URL-encoded POST data and reads the response after Google's re
 ## Live acceptance on iPhone
 
 1. Open `/` and `/c/` over HTTPS and check for horizontal scrolling. Open `/c/?h=b&utm_source=tiktok&utm_content=H2-B`.
-2. Submit a test address with the beta checkbox selected. Verify the actual row, timestamps, audience and attribution in the private Sheet. Repeat the email; confirm the duplicate message and no extra row.
+2. Submit a test address and verify the actual row, timestamps, audience and attribution in the private Sheet. Repeat the email; confirm the duplicate message and no extra row.
 3. Check a honeypot submission does not add a row. With a disconnected network or bad endpoint, confirm the UI shows a retryable error, never success.
 4. If TikTok is enabled, verify one `CompleteRegistration` only for an actual new registration and no event for the duplicate, errors, or honeypot.
 5. Remove test rows before collecting real addresses.

@@ -34,7 +34,7 @@
   <a class="float-cta" href="#get-updates" data-float-cta>Join the waitlist</a>
 
   <main id="content">
-    <section class="hero" data-hero aria-labelledby="hero-title">
+    <section class="hero" data-tint="#ffc93d" data-hero aria-labelledby="hero-title">
       <div class="hero-stage">
         <div class="ground" data-ground="sun" aria-hidden="true"></div>
         <div class="hero-copy">
@@ -45,15 +45,13 @@
         <div class="hero-pocket" id="join">
           <div class="pocket-art" data-hero-pocket aria-hidden="true"></div>
           <div class="pocket-inner">
-            <p class="pocket-label" aria-hidden="true"><b data-count>4 docs</b><span data-hint>Drag the rest in</span></p>
+            <label class="pocket-label" for="hero-email">Enter your email to get Casefold first.</label>
             <div class="signup">
               <form method="post" data-waitlist novalidate>
-                <label class="sr" for="hero-email">Email address</label>
                 <div class="input">
                   <input id="hero-email" type="email" name="email" placeholder="Your email address" required maxlength="254" autocomplete="email" inputmode="email">
                   <button class="button" disabled>Join the waitlist</button>
                 </div>
-                <label class="check"><input name="beta" type="checkbox" value="true"> I'd like to test early builds</label>
                 <div class="trap" aria-hidden="true"><label>Leave this blank<input name="website" tabindex="-1" autocomplete="off"></label></div>
                 <input type="hidden" name="page">
                 <input type="hidden" name="path">
@@ -74,7 +72,7 @@
       </div>
     </section>
 
-    <section class="scan" id="how-it-works" data-scan aria-labelledby="scan-title">
+    <section class="scan" data-tint="#17151c" id="how-it-works" data-scan aria-labelledby="scan-title">
       <div class="scan-stage">
         <div class="scan-fill" data-scan-fill aria-hidden="true"></div>
         <div class="scan-copy">
@@ -118,28 +116,30 @@
       </div>
     </section>
 
-    <section class="drawer" id="library" aria-labelledby="library-title">
+    <section class="drawer" data-tint="#f3eee9" id="library" aria-labelledby="library-title">
       <h2 id="library-title">A case for each part of their care.</h2>
       <div class="folders">
-        <article class="folder" data-folder="sun envelope">
-          <div class="folder-text"><h3>Dad’s heart</h3><p>Referrals, ECGs and visit notes. All of it with you at the next appointment.</p></div>
-        </article>
-        <article class="folder" data-folder="cobalt sash">
-          <div class="folder-text"><h3>Mom’s knee</h3><p>The MRI, the exercises and what the surgeon said in October.</p></div>
-        </article>
-        <article class="folder" data-folder="pink pleats">
-          <div class="folder-text"><h3>Prescriptions</h3><p>What was prescribed, when, and by whom. No more photos lost in a chat.</p></div>
-        </article>
-        <article class="folder" data-folder="graphite diamonds">
-          <div class="folder-text"><h3>Insurance</h3><p>Policies, claims and the letters that came back.</p></div>
-        </article>
-        <article class="folder" data-folder="mint roof">
-          <div class="folder-text"><h3>Their home</h3><p>The lease, the utility bills and the boiler warranty.</p></div>
-        </article>
+        <div class="folder-stage">
+          <article class="folder" data-folder="sun envelope">
+            <div class="folder-text"><h3>Dad’s heart</h3><p>Referrals, ECGs and visit notes. All of it with you at the next appointment.</p></div>
+          </article>
+          <article class="folder" data-folder="cobalt sash">
+            <div class="folder-text"><h3>Mom’s knee</h3><p>The MRI, the exercises and what the surgeon said in October.</p></div>
+          </article>
+          <article class="folder" data-folder="pink pleats">
+            <div class="folder-text"><h3>Prescriptions</h3><p>What was prescribed, when, and by whom. No more photos lost in a chat.</p></div>
+          </article>
+          <article class="folder" data-folder="graphite diamonds">
+            <div class="folder-text"><h3>Insurance</h3><p>Policies, claims and the letters that came back.</p></div>
+          </article>
+          <article class="folder" data-folder="mint roof">
+            <div class="folder-text"><h3>Their home</h3><p>The lease, the utility bills and the boiler warranty.</p></div>
+          </article>
+        </div>
       </div>
     </section>
 
-    <section class="find" data-find aria-labelledby="find-title">
+    <section class="find" data-tint="#f3eee9" data-find aria-labelledby="find-title">
       <div class="find-head">
         <h2 id="find-title">Remember one word. Find the page.</h2>
         <p>Casefold keeps the text of every paper it can read, so search looks inside them too. Try it on these.</p>
@@ -154,7 +154,7 @@
       <div class="find-row" data-find-row></div>
     </section>
 
-    <section class="phones" data-phones aria-labelledby="phones-title">
+    <section class="phones" data-tint="#8fcef2" data-phones aria-labelledby="phones-title">
       <h2 id="phones-title">The app is made of the same paper.</h2>
       <div class="phones-row">
         <img src="/assets/img/app-home.webp" width="603" height="1311" loading="lazy" decoding="async" alt="Casefold on iPhone: the Home screen with recent cases and the next date.">
@@ -163,7 +163,7 @@
       </div>
     </section>
 
-    <section class="private" data-private aria-labelledby="private-title">
+    <section class="private" data-tint="#8c2c55" data-private aria-labelledby="private-title">
       <div class="private-copy">
         <h2 id="private-title">We never see your documents.</h2>
         <p>They are read and kept on your device. If you turn on sync with Casefold Pro, copies go to your own private iCloud, not to us.</p>
@@ -171,7 +171,7 @@
       <div class="letter" data-letter aria-hidden="true"></div>
     </section>
 
-    <section class="closing" id="get-updates" data-closing aria-labelledby="closing-title">
+    <section class="closing" data-tint="#ffc93d" id="get-updates" data-closing aria-labelledby="closing-title">
       <div class="ground" data-ground="sun" aria-hidden="true"></div>
       <div class="closing-copy">
         <h2 id="closing-title">Be first to open it.</h2>
@@ -186,7 +186,6 @@
                   <input id="bottom-email" type="email" name="email" placeholder="you@example.com" required maxlength="254" autocomplete="email" inputmode="email">
                   <button class="button" disabled>Join the waitlist</button>
                 </div>
-                <label class="check"><input name="beta" type="checkbox" value="true"> I'd like to test early builds</label>
                 <div class="trap" aria-hidden="true"><label>Leave this blank<input name="website" tabindex="-1" autocomplete="off"></label></div>
                 <input type="hidden" name="page">
                 <input type="hidden" name="path">
