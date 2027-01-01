@@ -15,7 +15,6 @@
   const ramp = (v, start, end) => { const t = clamp((v - start) / (end - start)); return t * t * (3 - 2 * t); };
   const shapes = {
     flat: ([x, y, r, s]) => `translate3d(${x}px, ${y}px, 0) rotate(${r}deg) scale(${s})`,
-    tilted: ([x, y, r, s, lean]) => `translate3d(${x}px, ${y}px, 0) perspective(1100px) rotateX(${lean}deg) rotate(${r}deg) scale(${s})`,
     fold: ([, , , s]) => `scaleY(${s})`
   };
   function pose(node, shape, values, opacity = 1) {
@@ -39,12 +38,20 @@
   // `top` and `height` are its place on the page.
   function scene(one) { scenes.push(one); }
 
-  function onFrame() {
+  // A mouse wheel moves the page in steps. Scenes follow it softly, so that papers and folders never jump with it.
+  // A finger is smooth by itself: on a phone scenes stay exactly with the page.
+  const isSoft = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  let y = scrollY, last = 0;
+  function onFrame(now) {
     isQueued = false;
-    const y = scrollY;
-    tint(y);
     // With reduced motion every scene keeps the one pose it got when it was measured.
-    if (still) return;
+    if (still) return tint(scrollY);
+    const ahead = scrollY - y, dt = last ? Math.min(now - last, 50) : 8;
+    const isBehind = isSoft && Math.abs(ahead) > .5 && Math.abs(ahead) < H * 1.5;
+    y = isBehind ? y + ahead * (1 - Math.exp(-dt / 65)) : scrollY;
+    last = isBehind ? now : 0;
+    if (isBehind) queue();
+    tint(y);
     for (const one of scenes) {
       const isNear = one.top < y + H * 1.3 && one.top + one.height > y - H * .3;
       // A scene that was left behind by a jump is updated once more, to its final state.
@@ -61,7 +68,7 @@
   let ends = [], tinted = '';
   function tint(y) {
     const i = ends.findIndex(end => end > y + H / 2), next = sections.at(i).dataset.tint;
-    if (next !== tinted) document.body.style.backgroundColor = tinted = next;
+    if (W <= 860 && next !== tinted) document.body.style.backgroundColor = tinted = next;
   }
   function queue() {
     if (isQueued) return;
@@ -300,7 +307,7 @@
       const scale = lerp(lerp(.86, 1, aim), lerp(m.hangScale, small, away), file);
       const y = lerp(lerp(cy + 24 * (1 - aim), m.hang, file), slotY, away);
       const tilt = lerp(-17, 0, aim) + 3 * file;
-      pose(sheet, 'tilted', [lerp(cx, slotX, file) - sheetW / 2, y - sheetH / 2, tilt, scale, lerp(42, 0, aim)]);
+      place(sheet, lerp(cx, slotX, file) - sheetW / 2, y - sheetH / 2, tilt, scale);
 
       // Four corners that never change their size: only their places move.
       const spread = lerp(1, 1.08, ramp(p, .52, .58)), fw = sheetW * lerp(1.3, 1.07, aim) * spread / 2, fh = sheetH * lerp(.95, 1.06, aim) * spread / 2;
