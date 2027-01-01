@@ -14,6 +14,15 @@ python3 -m http.server 8080 --directory docs
 
 Open http://localhost:8080/ and http://localhost:8080/c/?h=b. By default the production endpoint and analytics are unset. No data is sent from an unconfigured copy.
 
+## How the landing pages are built
+
+`/` and `/c/` share one structure, `assets/css/fold.css` and two scripts. The policy pages still use `assets/css/site.css`.
+
+- `assets/js/paper.js` draws covers, folds and sheets. Colors and folds are copied from the app's design prototype (`Covers.swift`, `Samples.swift`), so change them there first.
+- `assets/js/scenes.js` moves them. Scrolling is never taken over: each scene is a function of how far the page has gone. With "reduce motion" every scene stands still in its final state.
+- Everything on the sheets and in the screenshots is made up. The screenshots come from a debug build with English samples.
+- The waitlist form and its fields are unchanged; `waitlist.js` finds them by `data-waitlist`.
+
 ## Set up Apps Script and Sheets
 
 1. Create a private Google Sheet named **CaseFold - Waitlist**. Leave it private; do not add the spreadsheet ID to the public repo. The script creates the `signups` tab and header on demand.
