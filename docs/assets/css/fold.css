@@ -17,7 +17,8 @@
   -webkit-text-size-adjust: 100%;
 }
 *, *::before, *::after { box-sizing: border-box; min-width: 0; }
-body { margin: 0; background: var(--ground); color: var(--ink); font-size: 17px; line-height: 1.5; overflow-x: clip; -webkit-font-smoothing: antialiased; }
+/* Safari paints the strips around its bars with the colour of the page: on the first screen they join the yellow. */
+body { margin: 0; background: var(--sun); color: var(--ink); font-size: 17px; line-height: 1.5; overflow-x: clip; -webkit-font-smoothing: antialiased; }
 h1, h2, h3, p, dl, dd { margin: 0; }
 img, svg { display: block; max-width: 100%; }
 a { color: inherit; text-underline-offset: .22em; }
@@ -82,7 +83,7 @@ h2 { font-size: clamp(2.7rem, 6.6vw, 6.4rem); }
 .success:focus { outline: none; }
 
 /* 1. The mess on the desk, and the case it goes into */
-.hero { height: 165svh; }
+.hero { height: 150svh; }
 .hero-stage { position: sticky; top: 0; height: 100lvh; min-height: 600px; overflow: clip; background: var(--sun); color: #2b2000; }
 .hero-copy { position: relative; z-index: 1; padding: clamp(92px, 13svh, 150px) var(--gutter) 0; }
 .hero-copy h1 { max-width: 8.6em; }
@@ -90,7 +91,8 @@ h2 { font-size: clamp(2.7rem, 6.6vw, 6.4rem); }
 /* Loose papers lie over the pocket, filed ones behind it. So they share the stage's own layers. */
 .hero-papers { display: contents; }
 .hero-papers .paper { z-index: 5; top: 0; left: 0; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; will-change: transform; }
-.hero-papers .paper.is-held { cursor: grabbing; }
+.hero-stage.is-live .paper { transition: transform .85s var(--spring); }
+.hero-stage.is-live .paper.is-held { cursor: grabbing; transition: none; }
 .hero-papers .paper.is-in { z-index: 2; }
 /* On a phone every paper stays behind the pocket, so none can cover the words about the email. */
 @media (max-width: 860px) { .hero-papers .paper:not(.is-held) { z-index: 2; } }
@@ -107,10 +109,12 @@ h2 { font-size: clamp(2.7rem, 6.6vw, 6.4rem); }
 .hero .input input, .hero .button { min-height: 60px; font-size: 1.15rem; }
 
 /* 2. One paper, from the table to its case */
-.scan { height: 420svh; color: #fff; background: var(--night); }
+.scan { height: 360svh; color: #fff; background: var(--night); }
 .scan.is-filed { background: var(--cobalt); }
-.scan-stage { position: sticky; top: 0; height: 100lvh; min-height: 560px; overflow: clip; }
-.scan-fill { position: absolute; inset: 0 0 auto; height: 150%; background: var(--cobalt); clip-path: polygon(0 18%, 50% 0, 100% 18%, 100% 100%, 0 100%); transform: translateY(101%); will-change: transform; }
+.scan-stage { background: var(--night); position: sticky; top: 0; height: 100lvh; min-height: 560px; overflow: clip; }
+.scan-fill { position: absolute; inset: 0 0 auto; height: 150%; transform: translateY(101%); will-change: transform; }
+/* A shape is cut inside a moving layer and never on it: Safari would cut the layer again on every frame. */
+.scan-fill::before { content: ""; position: absolute; inset: 0; background: var(--cobalt); clip-path: polygon(0 18%, 50% 0, 100% 18%, 100% 100%, 0 100%); }
 .scan-copy { position: absolute; z-index: 5; left: var(--gutter); top: 50%; width: min(38vw, 560px); }
 .beat { position: absolute; inset: 0 0 auto; transform: translateY(-50%); }
 .beat h3 { font-size: clamp(2.6rem, 5.6vw, 5.6rem); }
@@ -155,7 +159,7 @@ h2 { font-size: clamp(2.7rem, 6.6vw, 6.4rem); }
 /* One stage stands still and five finished folders slide over each other inside it. Five sticky folders looked the
    same but made Safari drop frames. The section is as tall as five folders, so each one takes its own height of scrolling. */
 .folders { --tab: clamp(56px, 7.2vw, 88px); --page: min(80svh, 740px); position: relative; height: calc(12px + 5 * var(--page)); }
-.folder-stage { position: sticky; top: 0; height: calc(12px + 4 * var(--tab) + var(--page)); }
+.folder-stage { position: sticky; top: 0; background: var(--ground); height: calc(12px + 4 * var(--tab) + var(--page)); }
 .folder {
   position: absolute; inset: 0 0 auto; height: var(--page); isolation: isolate; will-change: transform;
   border-radius: clamp(26px, 3.4vw, 46px) clamp(26px, 3.4vw, 46px) 0 0; background: var(--base); color: var(--on-cover);
@@ -211,9 +215,11 @@ h2 { font-size: clamp(2.7rem, 6.6vw, 6.4rem); }
 .letter .paper, .letter .flap, .letter .flap-back, .letter .flap-shadow { will-change: transform; }
 .letter .inside { inset: 0; border-radius: 4px 4px 26px 26px; background: #c48aa3; }
 .letter .flap-back, .letter .flap { inset: 0 0 auto; height: 60%; transform-origin: 50% 0; }
-.letter .flap-back { background: #ffdee4; clip-path: polygon(0 0, 100% 0, 100% 12%, 50% 100%, 0 12%); }
-.letter .flap { z-index: 4; background: #ffb0bf; clip-path: polygon(0 0, 100% 0, 100% 12%, 50% 100%, 0 12%); }
-.letter .flap-shadow { z-index: 3; inset: 2% 0 auto; height: 61%; background: #1d1b24; opacity: .18; clip-path: polygon(0 0, 100% 0, 100% 12%, 50% 100%, 0 12%); transform-origin: 50% 0; }
+.letter .flap::before, .letter .flap-back::before, .letter .flap-shadow::before { content: ""; position: absolute; inset: 0; background: #ffdee4; clip-path: polygon(0 0, 100% 0, 100% 12%, 50% 100%, 0 12%); }
+.letter .flap { z-index: 4; }
+.letter .flap::before { background: #ffb0bf; }
+.letter .flap-shadow { z-index: 3; inset: 2% 0 auto; height: 61%; opacity: .18; transform-origin: 50% 0; }
+.letter .flap-shadow::before { background: #1d1b24; }
 .letter .paper { --w: 62%; left: 19%; top: 6%; width: 62%; aspect-ratio: auto; height: 88%; z-index: 1; padding: 6%; }
 .letter .paper b { font-size: clamp(1.1rem, 2vw, 1.6rem); }
 .letter .paper small { font-size: 1rem; }
@@ -256,7 +262,7 @@ h2 { font-size: clamp(2.7rem, 6.6vw, 6.4rem); }
 @media (max-width: 860px) {
   .top { padding-top: 16px; }
   .top nav a:not(.audience) { display: none; }
-  .hero { height: 145svh; }
+  .hero { height: 132svh; }
   .folders { --page: min(80svh, 128vw, 740px); }
   .folder-text { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .folder p { padding-top: .55em; }
@@ -267,7 +273,7 @@ h2 { font-size: clamp(2.7rem, 6.6vw, 6.4rem); }
 }
 /* On an upright phone the words of the scan stand above the paper. Lying on its side it keeps the wide layout. */
 @media (max-width: 860px) and (orientation: portrait) {
-  .scan { height: 340svh; }
+  .scan { height: 290svh; }
   .scan-copy { top: clamp(44px, 7svh, 90px); left: var(--gutter); right: var(--gutter); width: auto; }
   .beat { transform: none; }
   .beat h3 { font-size: clamp(2.1rem, 9.4vw, 4rem); }

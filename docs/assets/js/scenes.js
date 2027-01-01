@@ -13,40 +13,60 @@
   const lerp = (from, to, t) => from + (to - from) * t;
   // The app's own ramp (CaseParts.swift): a pure function of progress, so it plays back exactly in reverse.
   const ramp = (v, start, end) => { const t = clamp((v - start) / (end - start)); return t * t * (3 - 2 * t); };
-  const place = (node, x, y, rotate = 0, scale = 1) => { node.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${rotate}deg) scale(${scale})`; };
+  const shapes = {
+    flat: ([x, y, r, s]) => `translate3d(${x}px, ${y}px, 0) rotate(${r}deg) scale(${s})`,
+    tilted: ([x, y, r, s, lean]) => `translate3d(${x}px, ${y}px, 0) perspective(1100px) rotateX(${lean}deg) rotate(${r}deg) scale(${s})`,
+    fold: ([, , , s]) => `scaleY(${s})`
+  };
+  function pose(node, shape, values, opacity = 1) {
+    // Most layers stand still on most frames: those are left alone.
+    const key = `${values} ${opacity}`;
+    if (node.posed === key) return;
+    node.posed = key;
+    node.style.transform = shapes[shape](values);
+    node.style.opacity = opacity;
+  }
+  const place = (node, x, y, rotate = 0, scale = 1, opacity = 1) => pose(node, 'flat', [x, y, rotate, scale], opacity);
 
-  // The page is measured once per width. While it scrolls nothing is read back from the layout, and scenes only
-  // move finished layers, so a phone never has to lay out or paint again in the middle of a swipe.
+  // The page is measured once per width. After that a scroll only moves finished layers and never asks for layout.
+  // Scroll-linked browser animations (ScrollTimeline) were tried: in Safari they cost up to twice as much.
   // H is the height with Safari's bars open: it does not change when the bars fold away.
   const probe = document.body.appendChild(document.createElement('div'));
   probe.style.cssText = 'position:absolute;top:0;width:0;height:100svh;visibility:hidden;pointer-events:none';
   let W = 0, H = 0, isQueued = false;
   const scenes = [];
-  // A scene is { node, draw(y), measure() }. `top` and `height` are its place on the page.
+  // A scene is { node, measure(), draw(y), watch(y) }: `draw` poses layers, `watch` switches states such as “added”.
+  // `top` and `height` are its place on the page.
   function scene(one) { scenes.push(one); }
-  function drawScenes() {
+
+  function onFrame() {
     isQueued = false;
     const y = scrollY;
     tint(y);
+    // With reduced motion every scene keeps the one pose it got when it was measured.
+    if (still) return;
     for (const one of scenes) {
       const isNear = one.top < y + H * 1.3 && one.top + one.height > y - H * .3;
-      // A scene that was left behind by a jump is drawn once more, in its final state.
-      if (isNear || one.wasNear !== false) one.draw(y);
+      // A scene that was left behind by a jump is updated once more, to its final state.
+      if (isNear || one.wasNear !== false) {
+        one.draw?.(y);
+        one.watch?.(y);
+      }
       one.wasNear = isNear;
     }
   }
-  // Safari paints the strips behind its bars with the colour of the page, so the page takes the colour of the section
-  // that is on the screen.
-  const sections = $$('main > section');
-  let shade = '';
+  // Safari paints the strips around its bars with the page's own colour, so it follows the section on screen.
+  // It changes only between sections: every change makes the browser paint the page's background again.
+  const sections = $$('[data-tint]');
+  let ends = [], tinted = '';
   function tint(y) {
-    const at = sections.find(node => node.pageEnd > y + H / 2) || sections.at(-1), next = at.dataset.tint;
-    if (next !== shade) document.body.style.backgroundColor = shade = next;
+    const i = ends.findIndex(end => end > y + H / 2), next = sections.at(i).dataset.tint;
+    if (next !== tinted) document.body.style.backgroundColor = tinted = next;
   }
   function queue() {
     if (isQueued) return;
     isQueued = true;
-    requestAnimationFrame(drawScenes);
+    requestAnimationFrame(onFrame);
   }
   function measureAll() {
     const w = document.documentElement.clientWidth, h = probe.offsetHeight;
@@ -54,14 +74,14 @@
       W = w; H = h;
       for (const one of scenes) one.measure?.();
     }
-    for (const node of sections) node.pageEnd = node.getBoundingClientRect().bottom + scrollY;
     for (const one of scenes) {
       const box = one.node.getBoundingClientRect();
       one.top = box.top + scrollY;
       one.height = box.height;
       one.wasNear = undefined;
     }
-    if (!still) queue();
+    ends = sections.map(node => node.getBoundingClientRect().bottom + scrollY);
+    queue();
   }
   // How far a tall section has been scrolled while its stage stands still.
   const pinned = (one, stageHeight, y) => clamp((y - one.top) / Math.max(one.height - stageHeight, 1));
@@ -104,9 +124,9 @@
       const node = paper(data);
       holder.append(node);
       const isLoose = i >= inside.length;
-      return { node, i, isLoose, byHand: false, isIn: !isLoose, x: 0, y: 0, r: 0, vx: 0, vy: 0, vr: 0, wait: still ? 0 : .12 + i * .09, held: null };
+      return { node, i, isLoose, byHand: false, isIn: !isLoose, x: 0, y: 0, r: 0, held: false };
     });
-    let size, width, height, bottom, depth, frame = 0, last = 0, progress = 0, recoil = 0, recoilSpeed = 0, pointer = [0, 0];
+    let size, width, height, bottom, depth, progress = 0;
 
     function measure() {
       const narrow = stage.clientWidth <= 860, title = $('h1', copy);
@@ -135,127 +155,88 @@
         const [x, y, r] = tall[item.i - inside.length], top = bottom + 6, room = Math.max(lip - height * .62 - top, 20);
         return [x * w - width / 2, top + y * room, r];
       }
-      const [x, y, r] = wide[item.i - inside.length], lean = 8 + (item.i % 3) * 7;
-      return [x * w - width / 2 + pointer[0] * lean, y * h + pointer[1] * lean, r];
+      const [x, y, r] = wide[item.i - inside.length];
+      return [x * w - width / 2, y * h, r];
     }
 
+    // Every paper flies by itself on a CSS transition: the browser moves it, the script only says where to.
     function settle() {
-      items.forEach(item => {
-        if (!item.isLoose || item.held) return;
-        // The first papers leave as soon as the page moves, the last ones just before the scene ends.
-        const order = item.i - inside.length, wasIn = item.isIn;
-        item.isIn = item.byHand || progress > .12 + order * .13;
-        if (item.isIn && !wasIn) recoilSpeed += 190;
-        item.node.classList.toggle('is-in', item.isIn);
-      });
-    }
-
-    // Small fixed steps, so that papers fall equally fast on a slow screen and a fast one.
-    function step(now) {
-      let isMoving = false;
-      const end = Math.min(now - last, 1000) / 1000, steps = Math.max(Math.ceil(end / .012), 1);
-      last = now;
-      for (let n = 0; n < steps; n++) isMoving = advance(end / steps);
-      for (const item of items) place(item.node, item.x, item.y, item.r, item.held ? 1.06 : 1);
-      art.style.transform = `translateY(${recoil}px)`;
-      frame = isMoving ? requestAnimationFrame(step) : 0;
-    }
-    function advance(dt) {
-      let isMoving = false;
+      let hasLanded = false;
       for (const item of items) {
-        if (item.wait > 0) { item.wait -= dt; isMoving = true; continue; }
-        const [tx, ty, tr] = item.held || target(item);
-        const k = item.held ? 900 : 130, c = item.held ? 52 : 17;
-        item.vx += ((tx - item.x) * k - item.vx * c) * dt;
-        item.vy += ((ty - item.y) * k - item.vy * c) * dt;
-        item.vr += ((tr - item.r) * 110 - item.vr * 13) * dt;
-        item.x += item.vx * dt; item.y += item.vy * dt; item.r += item.vr * dt;
-        if (Math.abs(item.vx) + Math.abs(item.vy) + Math.abs(item.vr) > .6 || Math.abs(tx - item.x) + Math.abs(ty - item.y) > .3) isMoving = true;
+        if (item.held) continue;
+        // The first papers leave as soon as the page moves, the last ones just before the scene ends.
+        const isIn = !item.isLoose || item.byHand || progress > .12 + (item.i - inside.length) * .13;
+        hasLanded ||= isIn && !item.isIn;
+        item.isIn = isIn;
+        item.node.classList.toggle('is-in', isIn);
+        const [x, y, r] = target(item);
+        if (x === item.x && y === item.y && r === item.r) continue;
+        [item.x, item.y, item.r] = [x, y, r];
+        place(item.node, x, y, r);
       }
       // The pocket gives a little under every paper that lands in it.
-      recoilSpeed += (-recoil * 420 - recoilSpeed * 20) * dt;
-      recoil += recoilSpeed * dt;
-      return isMoving || Math.abs(recoil) + Math.abs(recoilSpeed) > .1;
-    }
-    function wake() {
-      if (frame) return;
-      if (still) {
-        for (const item of items) { [item.x, item.y, item.r] = item.held || target(item); place(item.node, item.x, item.y, item.r); }
-        return;
-      }
-      last = performance.now();
-      frame = requestAnimationFrame(step);
+      if (hasLanded && !still) art.animate({ transform: ['none', 'translateY(7px)', 'translateY(-2px)', 'none'] }, { duration: 420, easing: 'ease-out' });
     }
 
     measure();
-    for (const item of items) {
-      const [x, y, r] = target(item);
-      // On a phone papers slide in from the sides, so that they never fly over the headline.
-      if (still) [item.x, item.y, item.r] = [x, y, r];
-      else if (size[3]) [item.x, item.y, item.r] = [x + width / 2 < size[0] / 2 ? -width * 1.6 : size[0] + width * .6, y + 30, r + (item.i % 2 ? 40 : -40)];
-      else [item.x, item.y, item.r] = [x + (item.i % 2 ? 90 : -90), -height * 1.6, r + (item.i % 2 ? 50 : -50)];
-      place(item.node, item.x, item.y, item.r);
-      item.node.classList.toggle('is-in', item.isIn);
-    }
     settle();
-    wake();
+    if (!still) {
+      // On a phone papers slide in from the sides, so that they never fly over the headline.
+      const spring = getComputedStyle(document.documentElement).getPropertyValue('--spring');
+      for (const { node, i, x, y, r } of items) {
+        const from = size[3]
+          ? [x + width / 2 < size[0] / 2 ? -width * 1.6 : size[0] + width * .6, y, r + (i % 2 ? 40 : -40), 1]
+          : [x + (i % 2 ? 90 : -90), -height * 1.6, r + (i % 2 ? 50 : -50), 1];
+        // Only the start is given: the end is wherever the paper belongs, even if the page is measured again.
+        node.animate([{ offset: 0, transform: shapes.flat(from) }], { duration: 850, delay: 80 + i * 70, easing: spring.trim() || 'ease-out', fill: 'backwards' });
+      }
+      // Later moves are transitions. They are switched on after the first paint, or papers would start from the corner.
+      requestAnimationFrame(() => requestAnimationFrame(() => stage.classList.add('is-live')));
+    }
 
     for (const item of items.filter(i => i.isLoose)) {
       const { node } = item;
-      let from = null, moved = 0;
+      let from = null, moved = 0, speed = 0, last = [0, 0];
       node.addEventListener('pointerdown', event => {
         if (event.button) return;
-        const box = stage.getBoundingClientRect();
-        from = [event.clientX - box.left - item.x, event.clientY - box.top - item.y, event.clientX];
-        item.held = [item.x, item.y, item.r];
-        moved = 0;
+        from = [event.clientX - item.x, event.clientY - item.y, event.clientX];
+        last = [event.clientY, event.timeStamp];
+        item.held = true;
+        moved = speed = 0;
         node.setPointerCapture(event.pointerId);
-        node.classList.add('is-held');
-        node.classList.remove('is-in');
-        wake();
       });
       node.addEventListener('pointermove', event => {
-        if (!from) {
-          // A paper leans away from the cursor.
-          if (!item.isIn && event.pointerType === 'mouse') { item.vr += event.movementX * .9; wake(); }
-          return;
-        }
-        const box = stage.getBoundingClientRect();
+        if (!from) return;
         moved += Math.abs(event.movementX) + Math.abs(event.movementY);
-        item.held = [event.clientX - box.left - from[0], event.clientY - box.top - from[1], clamp((event.clientX - from[2]) * .25, -24, 24)];
+        if (moved < 8) return;
+        node.classList.add('is-held');
+        node.classList.remove('is-in');
+        speed = (event.clientY - last[0]) / Math.max(event.timeStamp - last[1], 1);
+        last = [event.clientY, event.timeStamp];
+        [item.x, item.y, item.r] = [event.clientX - from[0], event.clientY - from[1], clamp((event.clientX - from[2]) * .25, -24, 24)];
         from[2] = lerp(from[2], event.clientX, .15);
-        wake();
+        place(node, item.x, item.y, item.r, 1.06);
       });
       const drop = event => {
         if (!from) return;
         from = null;
         // A tap is enough: on a phone a paper cannot be dragged down without scrolling the page.
-        const isTap = event.type === 'pointerup' && moved < 8;
+        const isTap = moved < 8;
         // A throw counts: where the paper would be a moment later decides.
-        const lands = isTap ? !item.byHand : item.y + height * .8 + item.vy * .18 > size[2];
-        item.held = null;
-        item.byHand = lands;
-        if (!lands) item.isIn = false;
+        if (event.type === 'pointerup') item.byHand = isTap ? !item.byHand : item.y + height * .8 + speed * 180 > size[2];
+        item.held = false;
+        item.x = NaN;
         node.classList.remove('is-held');
         settle();
-        wake();
       };
       node.addEventListener('pointerup', drop);
       node.addEventListener('pointercancel', drop);
     }
 
-    if (!still && matchMedia('(hover: hover)').matches) {
-      stage.addEventListener('pointermove', event => {
-        pointer = [event.clientX / innerWidth - .5, event.clientY / innerHeight - .5];
-        wake();
-      }, { passive: true });
-    }
-    const one = { node: section, measure() { measure(); wake(); }, draw(y) {
-      const next = still ? 0 : pinned(one, size[1], y);
-      if (next === progress) return;
+    const one = { node: section, measure() { measure(); settle(); }, watch(y) {
+      const next = pinned(one, size[1], y), before = progress;
       progress = next;
-      settle();
-      wake();
+      if (around.some((_, n) => before > .12 + n * .13 !== next > .12 + n * .13)) settle();
     } };
     scene(one);
   }
@@ -299,6 +280,7 @@
       m.hang = narrow ? copyEnd + sheetH * .19 : m.caseY - sheetH * .22;
       m.hangScale = narrow ? .36 : .5;
       m.tagsY = narrow ? cy + sheetH / 2 - 6 : 0;
+      m.beats = beats.map(b => b.offsetHeight);
       m.tags = tags.map(t => [t.offsetWidth, t.offsetHeight]);
       m.marks = marks.map(mark => {
         let x = 0, y = 0;
@@ -318,56 +300,56 @@
       const scale = lerp(lerp(.86, 1, aim), lerp(m.hangScale, small, away), file);
       const y = lerp(lerp(cy + 24 * (1 - aim), m.hang, file), slotY, away);
       const tilt = lerp(-17, 0, aim) + 3 * file;
-      sheet.style.transform = `translate3d(${lerp(cx, slotX, file) - sheetW / 2}px, ${y - sheetH / 2}px, 0) perspective(1100px) rotateX(${lerp(42, 0, aim)}deg) rotate(${tilt}deg) scale(${scale})`;
+      pose(sheet, 'tilted', [lerp(cx, slotX, file) - sheetW / 2, y - sheetH / 2, tilt, scale, lerp(42, 0, aim)]);
 
       // Four corners that never change their size: only their places move.
       const spread = lerp(1, 1.08, ramp(p, .52, .58)), fw = sheetW * lerp(1.3, 1.07, aim) * spread / 2, fh = sheetH * lerp(.95, 1.06, aim) * spread / 2;
-      corners.forEach((corner, i) => place(corner, cx + (i === 1 || i === 2 ? fw - 46 : -fw), cy + (i > 1 ? fh - 46 : -fh)));
-      frame.style.opacity = 1 - ramp(p, .52, .58);
+      corners.forEach((corner, i) => place(corner, cx + (i === 1 || i === 2 ? fw - 46 : -fw), cy + (i > 1 ? fh - 46 : -fh), 0, 1, 1 - ramp(p, .52, .58)));
 
       // Reading: words light up as the beam passes them, then step out of the page.
-      beam.style.transform = `translate3d(0, ${read * sheetH}px, 0)`;
-      beam.style.opacity = read > 0 && read < 1 ? 1 : 0;
+      place(beam, 0, read * sheetH, 0, 1, read > 0 && read < 1 ? 1 : 0);
       marks.forEach((mark, i) => {
         const [mx, my, at] = m.marks[i];
-        mark.classList.toggle('is-read', read >= at);
         const out = ramp(p, .27 + at * .22, .36 + at * .22), gone = ramp(p, .59 + i * .008, .66 + i * .008);
         const fromX = cx - sheetW / 2 + mx, fromY = cy - sheetH / 2 + my;
         const toX = narrow ? cx - m.tags[i][0] / 2 + (i % 2 ? 14 : -14) : Math.min(cx + sheetW / 2 - 26 + (i % 2) * 20, m.w - m.tags[i][0] - 16);
         const toY = narrow ? m.tagsY + i * (m.tags[i][1] + 6) : cy - sheetH * .36 + i * sheetH * .21;
-        place(tags[i], lerp(lerp(fromX, toX, out), cx - m.tags[i][0] / 2, gone), lerp(lerp(fromY, toY, out), y, gone), lerp(0, (i % 2 ? 2.5 : -2) * out, 1 - gone), lerp(lerp(.8, 1, out), .3, gone));
-        tags[i].style.opacity = ramp(out, 0, .25) * (1 - ramp(gone, .5, 1));
+        place(tags[i], lerp(lerp(fromX, toX, out), cx - m.tags[i][0] / 2, gone), lerp(lerp(fromY, toY, out), y, gone), lerp(0, (i % 2 ? 2.5 : -2) * out, 1 - gone), lerp(lerp(.8, 1, out), .3, gone), ramp(out, 0, .25) * (1 - ramp(gone, .5, 1)));
       });
 
       // Filing: the colour of the case unfolds from below and the case comes up with it.
-      fill.style.transform = `translate3d(0, ${lerp(m.stageH * 1.01, -m.stageH * .3, ramp(p, .58, .72))}px, 0)`;
-      section.classList.toggle('is-filed', p > .74);
+      place(fill, 0, lerp(m.stageH * 1.01, -m.stageH * .3, ramp(p, .58, .72)));
       const up = ramp(p, .63, .76), dip = Math.sin(clamp((p - .87) / .07) * Math.PI) * 10;
       for (const layer of [holder, lid]) place(layer, cx - caseW / 2, lerp(m.h * 1.1, caseY, up) + dip);
       fan.forEach((node, i) => place(node, caseW * (i ? .63 : .06), caseH * lerp(.5, .015 + i * .03, ramp(p, .68, .78)), i ? 7 : -6));
-      const asked = ramp(p, .7, .75) * (1 - ramp(p, .84, .88)), isAdded = p > .785;
-      place(ask, cx - m.ask[0] / 2, caseY + caseH + (narrow ? 18 : 34), 0, lerp(.7, 1, asked));
-      ask.style.opacity = asked;
-      ask.classList.toggle('is-added', isAdded);
-      button.textContent = isAdded ? 'Added' : 'Add';
+      const asked = ramp(p, .7, .75) * (1 - ramp(p, .84, .88));
+      place(ask, cx - m.ask[0] / 2, caseY + caseH + (narrow ? 18 : 34), 0, lerp(.7, 1, asked), asked);
 
       if (still) return;
       const ends = [.235, .575, 2];
       beats.forEach((beat, i) => {
         const shown = (i ? ramp(p, ends[i - 1], ends[i - 1] + .045) : 1) * (1 - ramp(p, ends[i] - .03, ends[i]));
-        beat.style.opacity = shown;
-        beat.style.visibility = shown ? 'visible' : 'hidden';
-        beat.style.transform = `translateY(calc(${narrow ? '0%' : '-50%'} + ${lerp(36, 0, i ? ramp(p, ends[i - 1], ends[i - 1] + .06) : 1)}px))`;
+        place(beat, 0, (narrow ? 0 : -m.beats[i] / 2) + lerp(36, 0, i ? ramp(p, ends[i - 1], ends[i - 1] + .06) : 1), 0, 1, shown);
       });
     }
 
-    let at = -1;
-    const one = { node: section, measure() { measure(); at = -1; if (still) draw(.56); }, draw(y) {
-      const p = pinned(one, m.stageH, y);
-      if (p === at) return;
-      at = p;
-      draw(p);
-    } };
+    // States that flip at a point. Words keep their highlight, the case takes the paper.
+    let isAdded = false;
+    const watch = p => {
+      const read = clamp((p - .25) / .25);
+      marks.forEach((mark, i) => mark.classList.toggle('is-read', read >= m.marks[i][2]));
+      section.classList.toggle('is-filed', p > .74);
+      if (isAdded === p > .785) return;
+      isAdded = !isAdded;
+      ask.classList.toggle('is-added', isAdded);
+      button.textContent = isAdded ? 'Added' : 'Add';
+    };
+    const one = {
+      node: section,
+      measure() { measure(); if (still) { draw(.56); watch(.56); } },
+      draw: y => draw(pinned(one, m.stageH, y)),
+      watch: y => watch(pinned(one, m.stageH, y))
+    };
     scene(one);
   }
 
@@ -403,7 +385,7 @@
       folder.append(page);
       const one = { node: folders };
       let w = 0, h = 0, tab = 0;
-      const pose = p => nodes.forEach((node, n) => {
+      const spread = p => nodes.forEach((node, n) => {
         const side = n - 1, t = ramp(p, n * .12, .7 + n * .12);
         place(node, side * w * lerp(.3, W > 860 ? 1.04 : .7, t), lerp(w * 1.25, side ? 8 : -10, t), lerp(side * -14, [-7, 2, 8][n], t));
       });
@@ -413,15 +395,15 @@
         folder.style.setProperty('--w', `${w}px`);
         folder.style.setProperty('--ph', `${clamp(W * .2, 120, h * .36)}px`);
         tab = (stage.offsetHeight - 12 - h) / (all.length - 1);
-        if (still) pose(1);
+        if (still) spread(1);
       };
       // A folder waits a page below the one before it, then comes up and leaves only its edge in sight.
       const rest = (n, gone) => Math.max(n * h - gone, n * tab) + 12;
       one.draw = y => {
         const gone = clamp(y - one.top, 0, (all.length - 1) * (h - tab)), at = rest(i, gone);
         place(folder, 0, at);
-        pose(passing(one.top + i * h, y, 1, .36));
-        if (all[i + 1]) note.style.opacity = ramp((rest(i + 1, gone) - at) / h, .22, .5);
+        spread(passing(one.top + i * h, y, 1, .36));
+        if (all[i + 1]) place(note, 0, 0, 0, 1, ramp((rest(i + 1, gone) - at) / h, .22, .5));
       };
       scene(one);
     });
@@ -529,14 +511,15 @@
     }
     input.addEventListener('input', () => { take(); layout(); });
     input.addEventListener('focus', () => { if (!isTaken) { take(); input.value = ''; layout(); } });
-    scene({ node: section, measure, draw() {} });
+    scene({ node: section, measure });
     if (still) { input.value = queries[0]; return; }
 
     function type(index, length) {
       if (isTaken) return;
       const query = queries[index];
       input.value = query.slice(0, length);
-      layout();
+      // The papers move once per word, not once per letter.
+      if (length === query.length) layout();
       if (length < query.length) timer = setTimeout(type, 95, index, length + 1);
       else if (index + 1 < queries.length) timer = setTimeout(type, 2600, index + 1, 1);
     }
@@ -555,7 +538,7 @@
     const shots = $$('img', row), rise = [240, 90, 340];
     let offset = 0;
     // On a phone the screens lie in a row that is swiped by hand, so they stay where they are.
-    const one = { node: section, measure() { offset = row.getBoundingClientRect().top - section.getBoundingClientRect().top; if (W <= 860) shots.forEach(shot => { shot.style.transform = ''; }); }, draw(y) {
+    const one = { node: section, measure() { offset = row.getBoundingClientRect().top - section.getBoundingClientRect().top; if (W <= 860) shots.forEach(shot => { shot.style.transform = ''; shot.posed = null; }); }, draw(y) {
       if (W <= 860) return;
       const p = ramp(passing(one.top + offset, y, 1.05, .25), 0, 1);
       shots.forEach((shot, i) => place(shot, 0, (1 - p) * rise[i]));
@@ -577,16 +560,15 @@
     const draw = p => {
       const drop = ramp(p, 0, .5), lid = ramp(p, .46, .86), turn = -Math.cos(Math.PI * lid);
       place(page, 0, lerp(-height * .56, 0, drop), lerp(-4, 0, drop));
-      up.style.transform = `scaleY(${Math.min(turn, 0)})`;
-      down.style.transform = `scaleY(${Math.max(turn, 0)})`;
-      shade.style.transform = `scaleY(${Math.max(turn, 0)})`;
-      node.classList.toggle('is-shut', lid > .97);
+      [[up, Math.min(turn, 0)], [down, Math.max(turn, 0)], [shade, Math.max(turn, 0)]].forEach(([flap, s]) => pose(flap, 'fold', [0, 0, 0, s], flap === shade ? .18 : 1));
     };
     const one = { node: section, measure() {
       height = node.offsetHeight;
       offset = node.getBoundingClientRect().top - section.getBoundingClientRect().top;
-      if (still) draw(1);
-    }, draw(y) { draw(passing(one.top + offset, y, .8, .3)); } };
+      if (still) { draw(1); node.classList.add('is-shut'); }
+    },
+    draw: y => draw(passing(one.top + offset, y, .8, .3)),
+    watch: y => node.classList.toggle('is-shut', passing(one.top + offset, y, .8, .3) > .81) };
     scene(one);
   }
 
